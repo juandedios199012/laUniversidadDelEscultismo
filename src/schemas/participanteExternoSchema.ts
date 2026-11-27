@@ -19,7 +19,18 @@ export const normalizarNombre = (valor: string): string =>
 // Letras (incluye tildes y ñ), espacios, apóstrofo, guion y punto.
 const NOMBRE_REGEX = /^[\p{L}][\p{L}\s'.-]*$/u;
 
-const nombreSchema = (campo: string) =>
+const CODIGO_ASOCIADO_REGEX = /^[A-Z0-9-]{3,20}$/;
+// Nombre del contacto: como un nombre, más paréntesis, p. ej. "Rosa Pérez (mamá)".
+// Mismo juego de caracteres que chk_pext_contacto_emergencia en la BD.
+const CONTACTO_NOMBRE_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ '.()-]*$/;
+// Número normalizado: dígitos con '+' opcional (chk_pext_contacto_telefono).
+const TELEFONO_REGEX = /^\+?\d{7,15}$/;
+
+/** "987 654-321" / "(01) 456.7890" → solo dígitos y '+' inicial. */
+export const normalizarTelefono = (valor: string): string =>
+  valor.replace(/[\s().-]/g, '');
+
+const nombreSchema = (campo: string, regex: RegExp = NOMBRE_REGEX) =>
   z
     .string()
     .transform(normalizarNombre)
@@ -28,7 +39,7 @@ const nombreSchema = (campo: string) =>
         .string()
         .min(2, `${campo}: mínimo 2 caracteres`)
         .max(100, `${campo}: máximo 100 caracteres`)
-        .regex(NOMBRE_REGEX, `${campo}: solo letras y espacios`),
+        .regex(regex, `${campo}: solo letras y espacios`),
     );
 
 export const participanteExternoSchema = z.object({
@@ -47,6 +58,23 @@ export const participanteExternoSchema = z.object({
       .min(EDAD_MIN, `La edad mínima es ${EDAD_MIN}`)
       .max(EDAD_MAX, `La edad máxima es ${EDAD_MAX}`),
   ),
+  // Opcional. Se guarda en mayúsculas; vacío → undefined (NULL en BD).
+  codigo_asociado: z
+    .string()
+    .transform((v) => v.trim().toUpperCase())
+    .refine((v) => v === '' || CODIGO_ASOCIADO_REGEX.test(v), 'Solo letras, números y guiones (3 a 20)')
+    .transform((v) => v || undefined),
+  // "Contacto Emergencia" = nombre del contacto + Número de Contacto.
+  contacto_emergencia: nombreSchema('Contacto de emergencia', CONTACTO_NOMBRE_REGEX),
+  contacto_telefono: z
+    .string()
+    .transform(normalizarTelefono)
+    .pipe(
+      z
+        .string()
+        .min(1, 'Ingresa el número de contacto')
+        .regex(TELEFONO_REGEX, 'Número inválido (7 a 15 dígitos)'),
+    ),
 });
 
 /** Valores tal como los escribe el usuario en el formulario. */

@@ -30,6 +30,7 @@ import {
   ParticipantesExternosService,
   ParticipanteExternoError,
   type ParticipanteExterno,
+  type CodigoErrorParticipanteExterno,
 } from '@/services/participantesExternosService';
 
 interface Props {
@@ -41,7 +42,23 @@ interface Props {
   onSaved: () => void;
 }
 
-const VACIO: ParticipanteExternoInput = { nombres: '', apellidos: '', dni: '', edad: '' };
+const VACIO: ParticipanteExternoInput = {
+  nombres: '',
+  apellidos: '',
+  dni: '',
+  edad: '',
+  codigo_asociado: '',
+  contacto_emergencia: '',
+  contacto_telefono: '',
+};
+
+/** Errores de negocio del servidor que se muestran junto a su campo (UX). */
+const CAMPO_POR_ERROR: Partial<Record<CodigoErrorParticipanteExterno, keyof ParticipanteExternoInput>> = {
+  DNI_DUPLICADO: 'dni',
+  DNI_ES_SCOUT: 'dni',
+  COD_DUPLICADO: 'codigo_asociado',
+  COD_ES_SCOUT: 'codigo_asociado',
+};
 
 const ParticipanteExternoDialog: React.FC<Props> = ({
   open,
@@ -73,6 +90,9 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
             apellidos: participante.apellidos,
             dni: participante.dni,
             edad: participante.edad,
+            codigo_asociado: participante.codigo_asociado ?? '',
+            contacto_emergencia: participante.contacto_emergencia ?? '',
+            contacto_telefono: participante.contacto_telefono ?? '',
           }
         : VACIO,
     );
@@ -92,10 +112,10 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
         }
       } catch (err) {
         const e = err as ParticipanteExternoError;
-        // Los errores de DNI se muestran junto al campo (UX)
-        if (e.code === 'DNI_DUPLICADO' || e.code === 'DNI_ES_SCOUT') {
-          setError('dni', { message: e.message });
-          setFocus('dni');
+        const campo = e.code ? CAMPO_POR_ERROR[e.code] : undefined;
+        if (campo) {
+          setError(campo, { message: e.message });
+          setFocus(campo);
         } else {
           toast.error(e.message || 'No se pudo guardar el participante');
         }
@@ -155,7 +175,49 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
               />
               {campoError(errors.edad?.message)}
             </div>
+            <div className="space-y-1">
+              <Label htmlFor="pext-codigo">Código Asociado</Label>
+              <Input
+                id="pext-codigo"
+                maxLength={20}
+                placeholder="Opcional"
+                className="uppercase"
+                aria-invalid={!!errors.codigo_asociado}
+                {...register('codigo_asociado')}
+              />
+              {campoError(errors.codigo_asociado?.message)}
+            </div>
           </div>
+
+          <fieldset className="rounded-md border p-3 space-y-3">
+            <legend className="px-1 text-sm font-medium">Contacto de emergencia</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="pext-contacto">Nombre *</Label>
+                <Input
+                  id="pext-contacto"
+                  maxLength={100}
+                  placeholder="Ej. Rosa Pérez (mamá)"
+                  aria-invalid={!!errors.contacto_emergencia}
+                  {...register('contacto_emergencia')}
+                />
+                {campoError(errors.contacto_emergencia?.message)}
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pext-telefono">Número de Contacto *</Label>
+                <Input
+                  id="pext-telefono"
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={20}
+                  placeholder="Ej. 987 654 321"
+                  aria-invalid={!!errors.contacto_telefono}
+                  {...register('contacto_telefono')}
+                />
+                {campoError(errors.contacto_telefono?.message)}
+              </div>
+            </div>
+          </fieldset>
 
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>

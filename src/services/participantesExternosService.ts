@@ -8,13 +8,23 @@
 import { supabase } from '@/lib/supabase';
 import type { ParticipanteExternoData } from '@/schemas/participanteExternoSchema';
 
-export interface ParticipanteExterno extends ParticipanteExternoData {
+export interface ParticipanteExterno
+  extends Omit<ParticipanteExternoData, 'codigo_asociado' | 'contacto_emergencia' | 'contacto_telefono'> {
   id: string;
   created_at: string;
+  codigo_asociado: string | null;
+  /** Los contactos son null solo en registros creados antes de las migraciones 175/176. */
+  contacto_emergencia: string | null;
+  contacto_telefono: string | null;
 }
 
 /** Códigos de error de negocio que devuelve la BD. */
-export type CodigoErrorParticipanteExterno = 'VALIDACION' | 'DNI_DUPLICADO' | 'DNI_ES_SCOUT';
+export type CodigoErrorParticipanteExterno =
+  | 'VALIDACION'
+  | 'DNI_DUPLICADO'
+  | 'DNI_ES_SCOUT'
+  | 'COD_DUPLICADO'
+  | 'COD_ES_SCOUT';
 
 export class ParticipanteExternoError extends Error {
   constructor(message: string, public readonly code?: CodigoErrorParticipanteExterno) {
@@ -65,6 +75,9 @@ export const ParticipantesExternosService = {
         p_apellidos: datos.apellidos,
         p_dni: datos.dni,
         p_edad: datos.edad,
+        p_contacto_emergencia: datos.contacto_emergencia,
+        p_contacto_telefono: datos.contacto_telefono,
+        p_codigo_asociado: datos.codigo_asociado ?? null,
         p_id: id ?? null,
       },
       'No se pudo guardar el participante',

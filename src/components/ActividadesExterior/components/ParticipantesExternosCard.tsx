@@ -63,7 +63,7 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
     const q = normalizarBusqueda(busqueda.trim());
     if (!q) return participantes;
     return participantes.filter((p) =>
-      normalizarBusqueda(`${p.nombres} ${p.apellidos} ${p.dni}`).includes(q),
+      normalizarBusqueda(`${p.nombres} ${p.apellidos} ${p.dni} ${p.codigo_asociado ?? ''}`).includes(q),
     );
   }, [participantes, busqueda]);
 
@@ -121,7 +121,7 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Buscar por nombre, apellido o DNI"
+                placeholder="Buscar por nombre, DNI o código"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 aria-label="Buscar participante externo"
@@ -137,6 +137,9 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
                     <th className="text-left py-2 px-2 font-medium">Apellidos</th>
                     <th className="text-left py-2 px-2 font-medium">DNI</th>
                     <th className="text-center py-2 px-2 font-medium">Edad</th>
+                    <th className="text-left py-2 px-2 font-medium">Código Asociado</th>
+                    <th className="text-left py-2 px-2 font-medium">Contacto Emergencia</th>
+                    <th className="text-left py-2 px-2 font-medium">Número de Contacto</th>
                     {puedeGestionar && <th className="py-2 px-2" />}
                   </tr>
                 </thead>
@@ -148,6 +151,19 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
                       <td className="py-2 px-2">{p.apellidos}</td>
                       <td className="py-2 px-2 font-mono">{p.dni}</td>
                       <td className="py-2 px-2 text-center">{p.edad}</td>
+                      <td className="py-2 px-2 font-mono">{p.codigo_asociado || '—'}</td>
+                      <td className="py-2 px-2">
+                        {p.contacto_emergencia || <span className="text-amber-600">Falta completar</span>}
+                      </td>
+                      <td className="py-2 px-2 font-mono whitespace-nowrap">
+                        {p.contacto_telefono ? (
+                          <a href={`tel:${p.contacto_telefono}`} className="text-blue-600 hover:underline">
+                            {p.contacto_telefono}
+                          </a>
+                        ) : (
+                          <span className="text-amber-600 font-sans">Falta completar</span>
+                        )}
+                      </td>
                       {puedeGestionar && (
                         <td className="py-2 px-2">
                           <div className="flex justify-end gap-1">
