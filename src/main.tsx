@@ -56,6 +56,6 @@ registerSW({
     setInterval(() => registration.update(), 60 * 60 * 1000);
   },
   onRegisterError(error) {
-    console.log('❌ Error al registrar Service Worker:', error);
+    console.error('❌ Error al registrar Service Worker:', error);
   },
 });

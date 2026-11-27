@@ -78,6 +78,7 @@ import PatrullasTab from './components/PatrullasTab';
 import SubCamposTab from './components/SubCamposTab';
 import InventarioTab from './components/InventarioTab';
 import ReportesTab from './components/ReportesTab';
+import ParticipantesExternosCard from './components/ParticipantesExternosCard';
 
 interface ActividadDetalleProps {
   actividadId: string;
@@ -1139,6 +1140,8 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
               )}
             </CardContent>
           </Card>
+
+          <ParticipantesExternosCard actividadId={actividad.id} />
         </TabsContent>
 
         {/* Tab Patrullas */}

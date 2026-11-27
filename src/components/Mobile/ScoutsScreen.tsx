@@ -65,7 +65,6 @@ export default function ScoutsScreen() {
     setLoading(true);
     try {
       const data = await ScoutService.getAllScouts();
-      console.log('📱 Scouts cargados:', data);
       const lista: Scout[] = (data || []).map(s => ({ ...s, rama_actual: s.rama_actual || '' }));
       setScouts(lista);
       setFiltrados(lista);
@@ -97,7 +96,7 @@ export default function ScoutsScreen() {
     // Vista de cumpleaños: filtrar por periodo y ordenar por proximidad
     if (vista === 'cumpleanos') {
       resultado = resultado.filter(s => {
-        if (!s.fecha_nacimiento) return false;
+        if (s.estado !== 'ACTIVO' || !s.fecha_nacimiento) return false;
         if (filtroCumpleanos === 'semana') return isBirthdayInCurrentWeek(s.fecha_nacimiento);
         if (filtroCumpleanos === 'mes') return isBirthdayInCurrentMonth(s.fecha_nacimiento);
         return true;
