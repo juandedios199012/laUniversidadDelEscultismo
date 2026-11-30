@@ -79,6 +79,7 @@ import SubCamposTab from './components/SubCamposTab';
 import InventarioTab from './components/InventarioTab';
 import ReportesTab from './components/ReportesTab';
 import ParticipantesExternosCard from './components/ParticipantesExternosCard';
+import { useParticipantesExternos } from './hooks/useParticipantesExternos';
 
 interface ActividadDetalleProps {
   actividadId: string;
@@ -93,6 +94,11 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
 }) => {
   // Permisos
   const { puedeCrear, puedeEditar, puedeEliminar, tienePermisoAireLibre } = usePermissions();
+
+  // Participantes externos: una sola carga, compartida por el encabezado y su pestaña
+  const externos = useParticipantesExternos(actividadId, tienePermisoAireLibre('tab_participantes'));
+  const totalExternos = externos.listado.participantes.length;
+  const [subTabParticipantes, setSubTabParticipantes] = useState<'scouts' | 'externos'>('scouts');
   
   const [loading, setLoading] = useState(true);
   const [actividad, setActividad] = useState<ActividadExteriorCompleta | null>(null);
@@ -465,7 +471,12 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
             </span>
             <span className="flex items-center gap-1">
               <Users className="h-4 w-4" />
-              {actividad.participantes.length} participantes
+              {actividad.participantes.length + totalExternos} participantes
+              {totalExternos > 0 && (
+                <span className="text-xs">
+                  ({actividad.participantes.length} scouts · {totalExternos} externos)
+                </span>
+              )}
             </span>
           </div>
         </div>
@@ -954,8 +965,17 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           </Card>
         </TabsContent>
 
-        {/* Tab Participantes */}
+        {/* Tab Participantes: sub-pestañas para que los externos (la mayoría en
+            eventos abiertos) no queden escondidos debajo de la lista de scouts */}
         <TabsContent value="participantes">
+          <Tabs value={subTabParticipantes} onValueChange={(v) => setSubTabParticipantes(v as 'scouts' | 'externos')}>
+            <TabsList className="mb-3">
+              <TabsTrigger value="scouts">Scouts del grupo ({actividad.participantes.length})</TabsTrigger>
+              <TabsTrigger value="externos">
+                Externos ({externos.cargando ? '…' : totalExternos})
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="scouts">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
@@ -1140,8 +1160,11 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
               )}
             </CardContent>
           </Card>
-
-          <ParticipantesExternosCard actividadId={actividad.id} />
+            </TabsContent>
+            <TabsContent value="externos">
+              <ParticipantesExternosCard actividadId={actividad.id} externos={externos} />
+            </TabsContent>
+          </Tabs>
         </TabsContent>
 
         {/* Tab Patrullas */}

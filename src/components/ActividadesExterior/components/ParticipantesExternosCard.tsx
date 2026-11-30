@@ -3,9 +3,9 @@
  * (Grupo Scout → Patrulla → Integrantes). Independiente de la lista de
  * scouts del grupo y del Anexo 3.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, ChevronRight, Edit, Plus, Search, Tent, Trash2, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Edit, MoreHorizontal, Plus, Search, Tent, Trash2, UserPlus, Users } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,13 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,15 +36,17 @@ import {
   ParticipantesExternosService,
   etiquetaGrupo,
   type GrupoScoutOpcion,
-  type ListadoExternos,
   type ParticipanteExterno,
   type PatrullaExterna,
 } from '@/services/participantesExternosService';
 import ParticipanteExternoDialog from '../dialogs/ParticipanteExternoDialog';
 import PatrullaExternaDialog from '../dialogs/PatrullaExternaDialog';
+import type { ParticipantesExternosState } from '../hooks/useParticipantesExternos';
 
 interface Props {
   actividadId: string;
+  /** Datos compartidos con el encabezado de la actividad (una sola carga). */
+  externos: ParticipantesExternosState;
 }
 
 const TODOS = '__todos__';
@@ -129,12 +138,11 @@ function TablaIntegrantes({ integrantes, puedeGestionar, onEditar, onEliminar }:
 // ---------------------------------------------------------------------------
 // Tarjeta principal
 // ---------------------------------------------------------------------------
-const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
+const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) => {
   const { tienePermisoAireLibre } = usePermissions();
   const puedeGestionar = tienePermisoAireLibre('inscribir_participantes');
 
-  const [listado, setListado] = useState<ListadoExternos>({ patrullas: [], participantes: [] });
-  const [cargando, setCargando] = useState(true);
+  const { listado, cargando, recargar: cargar } = externos;
   const [grupos, setGrupos] = useState<GrupoScoutOpcion[]>([]);
   const [cargandoGrupos, setCargandoGrupos] = useState(false);
 
@@ -156,16 +164,6 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
   const [patrullaAEliminar, setPatrullaAEliminar] = useState<PatrullaExterna | null>(null);
   const [eliminarConIntegrantes, setEliminarConIntegrantes] = useState(false);
 
-  const cargar = useCallback(async () => {
-    try {
-      setListado(await ParticipantesExternosService.listar(actividadId));
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setCargando(false);
-    }
-  }, [actividadId]);
-
   const cargarGrupos = useCallback(async () => {
     setCargandoGrupos(true);
     try {
@@ -176,10 +174,6 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
       setCargandoGrupos(false);
     }
   }, []);
-
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
 
   // Integrantes por patrulla (null = sin patrulla)
   const porPatrulla = useMemo(() => {
@@ -281,7 +275,7 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
   const hayBusqueda = q.length > 0 || filtroGrupo !== TODOS;
 
   return (
-    <Card className="mt-4">
+    <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-4 flex-wrap">
         <div>
           <CardTitle>Participantes externos</CardTitle>
@@ -303,7 +297,13 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
         ) : listado.patrullas.length === 0 && total === 0 ? (
           <div className="text-center py-10">
             <Users className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground">Aún no hay patrullas externas registradas.</p>
+            <p className="text-muted-foreground mb-4">Aún no hay patrullas externas registradas.</p>
+            {puedeGestionar && (
+              <Button onClick={() => abrirPatrulla(null)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Registrar la primera patrulla
+              </Button>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
@@ -384,22 +384,33 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
                         </button>
                       </CollapsibleTrigger>
                       {puedeGestionar && (
-                        <div className="flex gap-1 shrink-0">
-                          <Button size="sm" variant="ghost" onClick={() => abrirParticipante(null, patrulla.id)} title="Agregar integrante">
-                            <UserPlus className="h-4 w-4" />
+                        <div className="flex items-center gap-1 shrink-0">
+                          {/* Acción frecuente visible; editar/eliminar en menú (menos ruido y menos borrados por error) */}
+                          <Button size="sm" variant="outline" onClick={() => abrirParticipante(null, patrulla.id)}>
+                            <UserPlus className="h-4 w-4 sm:mr-1" />
+                            <span className="hidden sm:inline">Integrante</span>
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => abrirPatrulla(patrulla)} title="Editar patrulla">
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-red-500 hover:text-red-700 hover:bg-red-50"
-                            onClick={() => setPatrullaAEliminar(patrulla)}
-                            title="Eliminar patrulla"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button size="sm" variant="ghost" aria-label={`Más acciones de la patrulla ${patrulla.nombre}`}>
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => abrirPatrulla(patrulla)}>
+                                <Edit className="h-4 w-4 mr-2" />
+                                Editar patrulla
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-red-600 focus:text-red-700"
+                                onClick={() => setPatrullaAEliminar(patrulla)}
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Eliminar patrulla
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       )}
                     </div>

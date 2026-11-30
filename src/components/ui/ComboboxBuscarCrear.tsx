@@ -130,7 +130,9 @@ export function ComboboxBuscarCrear<T>({
           aria-expanded={open}
           aria-invalid={invalid}
           autoComplete="off"
-          disabled={loading}
+          // readOnly (no disabled) mientras carga: así puede recibir el foco inicial
+          readOnly={loading}
+          aria-busy={loading}
           placeholder={loading ? 'Cargando...' : (placeholder ?? 'Buscar o escribir...')}
           value={open ? query : textoSeleccionado}
           onFocus={() => {

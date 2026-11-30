@@ -1,6 +1,13 @@
 /**
  * Registro / edición de una patrulla externa con sus integrantes, en un solo
  * paso (cabecera + detalle, como el Google Form). Se guarda todo o nada.
+ *
+ * UX:
+ *  - Escritorio: tabla tipo planilla (encabezados una sola vez, anchos
+ *    proporcionales al dato). Celular: una tarjeta por integrante.
+ *    Es el MISMO marcado; solo cambia la grilla según el ancho.
+ *  - Botones de guardado siempre visibles (pie fijo).
+ *  - Foco inicial en Grupo Scout (orden natural de arriba hacia abajo).
  */
 import React, { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useForm, type FieldPath } from 'react-hook-form';
@@ -11,7 +18,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -46,15 +52,33 @@ const INTEGRANTE_VACIO: IntegranteInput = {
   contacto_telefono: '',
 };
 
-/** Columnas de cada integrante (orden = orden de tabulación). */
-const COLUMNAS: { campo: keyof IntegranteInput; label: string; props?: React.InputHTMLAttributes<HTMLInputElement> }[] = [
-  { campo: 'nombres', label: 'Nombres *', props: { maxLength: 100 } },
-  { campo: 'apellidos', label: 'Apellidos *', props: { maxLength: 100 } },
-  { campo: 'dni', label: 'DNI *', props: { maxLength: 8, inputMode: 'numeric' } },
-  { campo: 'edad', label: 'Edad *', props: { type: 'number', inputMode: 'numeric', min: 5, max: 25 } },
-  { campo: 'codigo_asociado', label: 'Código Asociado', props: { maxLength: 20, className: 'uppercase' } },
-  { campo: 'contacto_emergencia', label: 'Contacto Emergencia *', props: { maxLength: 100 } },
-  { campo: 'contacto_telefono', label: 'Número de Contacto *', props: { maxLength: 20, type: 'tel', inputMode: 'tel' } },
+/**
+ * Grilla compartida por el encabezado y cada fila (escritorio).
+ * Columnas: # | Nombres | Apellidos | DNI | Edad | Código | Contacto | Número | 🗑
+ * Anchos proporcionales al dato esperado (DNI 8 dígitos, Edad 2, etc.).
+ */
+const GRILLA_FILA =
+  'md:grid-cols-[1.75rem_minmax(7rem,1.2fr)_minmax(7rem,1.2fr)_6.5rem_3.5rem_7.5rem_minmax(9rem,1.5fr)_8.5rem_2.25rem]';
+
+interface Columna {
+  campo: keyof IntegranteInput;
+  label: string;
+  obligatorio: boolean;
+  /** Ocupa las 2 columnas en la tarjeta de celular. */
+  anchoCompletoMovil?: boolean;
+  props?: React.InputHTMLAttributes<HTMLInputElement>;
+}
+
+/** Orden = orden de tabulación. */
+const COLUMNAS: Columna[] = [
+  { campo: 'nombres', label: 'Nombres', obligatorio: true, props: { maxLength: 100 } },
+  { campo: 'apellidos', label: 'Apellidos', obligatorio: true, props: { maxLength: 100 } },
+  { campo: 'dni', label: 'DNI', obligatorio: true, props: { maxLength: 8, inputMode: 'numeric', placeholder: '8 dígitos' } },
+  // Texto numérico (sin flechas ▲▼, que no sirven para edades y cambian con la rueda del mouse)
+  { campo: 'edad', label: 'Edad', obligatorio: true, props: { maxLength: 2, inputMode: 'numeric' } },
+  { campo: 'codigo_asociado', label: 'Código Asociado', obligatorio: false, props: { maxLength: 20, className: 'uppercase' } },
+  { campo: 'contacto_emergencia', label: 'Contacto Emergencia', obligatorio: true, anchoCompletoMovil: true, props: { maxLength: 100, placeholder: 'Ej. Rosa Pérez (mamá)' } },
+  { campo: 'contacto_telefono', label: 'Número de Contacto', obligatorio: true, props: { maxLength: 20, type: 'tel', inputMode: 'tel' } },
 ];
 
 const aIntegrante = (p: ParticipanteExterno): IntegranteInput => ({
@@ -62,7 +86,7 @@ const aIntegrante = (p: ParticipanteExterno): IntegranteInput => ({
   nombres: p.nombres,
   apellidos: p.apellidos,
   dni: p.dni,
-  edad: p.edad,
+  edad: String(p.edad),
   codigo_asociado: p.codigo_asociado ?? '',
   contacto_emergencia: p.contacto_emergencia ?? '',
   contacto_telefono: p.contacto_telefono ?? '',
@@ -181,14 +205,22 @@ const PatrullaExternaDialog: React.FC<Props> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="sm:max-w-6xl max-h-[90vh] overflow-y-auto pb-0"
+        // Foco inicial en el primer campo del formulario (Grupo Scout)
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          document.getElementById('patrulla-grupo')?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Tent className="h-5 w-5 text-blue-600" />
             {esEdicion ? 'Editar patrulla' : 'Registrar patrulla'}
           </DialogTitle>
           <DialogDescription>
-            Datos de la patrulla y sus integrantes. Se guarda todo junto.
+            Datos de la patrulla y sus integrantes. Se guarda todo junto.{' '}
+            <span className="whitespace-nowrap">Los campos con * son obligatorios.</span>
           </DialogDescription>
         </DialogHeader>
 
@@ -222,28 +254,75 @@ const PatrullaExternaDialog: React.FC<Props> = ({
           </div>
 
           {/* Integrantes */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h3 className="font-medium">
                 Integrantes <span className="text-muted-foreground">({cantidad})</span>
               </h3>
-              {fueraDeRango && (
-                <p className="text-xs text-amber-600 flex items-center gap-1">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  Una patrulla suele tener de {INTEGRANTES_SUGERIDOS.min} a {INTEGRANTES_SUGERIDOS.max} integrantes. Puedes guardarla igual.
-                </p>
-              )}
+              {/* Referencia siempre visible; se resalta si queda fuera de rango (no bloquea) */}
+              <p className={`text-xs flex items-center gap-1 ${fueraDeRango ? 'text-amber-600' : 'text-muted-foreground'}`}>
+                {fueraDeRango && <AlertTriangle className="h-3.5 w-3.5" />}
+                Sugerido: {INTEGRANTES_SUGERIDOS.min} a {INTEGRANTES_SUGERIDOS.max} integrantes
+                {fueraDeRango && ' · puedes guardarla igual'}
+              </p>
+            </div>
+
+            {/* Encabezado de la tabla (solo escritorio) */}
+            <div
+              className={`hidden md:grid ${GRILLA_FILA} gap-2 px-1 pb-1 border-b text-xs font-medium text-muted-foreground`}
+              aria-hidden="true"
+            >
+              <span>#</span>
+              {COLUMNAS.map((c) => (
+                <span key={c.campo} className="truncate" title={c.label}>
+                  {c.label}{c.obligatorio && ' *'}
+                </span>
+              ))}
+              <span />
             </div>
 
             {fields.map((field, index) => (
-              <fieldset key={field.id} className="rounded-md border p-3" aria-label={`Integrante ${index + 1}`}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-muted-foreground">#{index + 1}</span>
+              <div
+                key={field.id}
+                role="group"
+                aria-label={`Integrante ${index + 1}`}
+                className={`grid grid-cols-2 ${GRILLA_FILA} gap-2 items-start rounded-md border p-3 md:rounded-none md:border-0 md:border-b md:px-1 md:py-1.5`}
+              >
+                {/* # (en celular: primera línea, junto a la papelera) */}
+                <span className="order-first md:order-none text-sm font-medium text-muted-foreground md:pt-2">
+                  #{index + 1}
+                </span>
+
+                {COLUMNAS.map(({ campo, label, obligatorio, anchoCompletoMovil, props }, c) => {
+                  const id = `int-${index}-${campo}`;
+                  const error = errors.integrantes?.[index]?.[campo]?.message;
+                  const { className: claseExtra = '', ...inputProps } = props ?? {};
+                  return (
+                    <div key={campo} className={`space-y-1 min-w-0 ${anchoCompletoMovil ? 'col-span-2 md:col-span-1' : ''}`}>
+                      {/* En escritorio la etiqueta visible está en el encabezado; aquí queda para lectores de pantalla */}
+                      <Label htmlFor={id} className="text-xs md:sr-only">
+                        {label}{obligatorio && ' *'}
+                      </Label>
+                      <Input
+                        id={id}
+                        aria-invalid={!!error}
+                        className={`h-9 ${claseExtra}`}
+                        {...inputProps}
+                        {...register(`integrantes.${index}.${campo}`)}
+                        onKeyDown={(e) => onKeyDownFila(e, index, c === COLUMNAS.length - 1)}
+                      />
+                      <CampoError mensaje={error} />
+                    </div>
+                  );
+                })}
+
+                {/* Papelera al final de SU fila (en celular: arriba a la derecha) */}
+                <div className="order-first md:order-none flex justify-end">
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="text-red-500 hover:text-red-700 hover:bg-red-50 h-7"
+                    className="text-red-500 hover:text-red-700 hover:bg-red-50 h-9 w-9 p-0"
                     onClick={() => quitarFila(index)}
                     title="Quitar integrante"
                     aria-label={`Quitar integrante ${index + 1}`}
@@ -251,37 +330,18 @@ const PatrullaExternaDialog: React.FC<Props> = ({
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2">
-                  {COLUMNAS.map(({ campo, label, props }, c) => {
-                    const id = `int-${index}-${campo}`;
-                    const error = errors.integrantes?.[index]?.[campo]?.message;
-                    const { className: claseExtra = '', ...inputProps } = props ?? {};
-                    return (
-                      <div key={campo} className="space-y-1">
-                        <Label htmlFor={id} className="text-xs">{label}</Label>
-                        <Input
-                          id={id}
-                          aria-invalid={!!error}
-                          className={`h-9 ${claseExtra}`}
-                          {...inputProps}
-                          {...register(`integrantes.${index}.${campo}`)}
-                          onKeyDown={(e) => onKeyDownFila(e, index, c === COLUMNAS.length - 1)}
-                        />
-                        <CampoError mensaje={error} />
-                      </div>
-                    );
-                  })}
-                </div>
-              </fieldset>
+              </div>
             ))}
 
-            <Button type="button" variant="outline" onClick={agregarFila}>
-              <Plus className="h-4 w-4 mr-2" />
-              Agregar integrante
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Tip: Enter en "Número de Contacto" de la última fila agrega otra.
-            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button type="button" variant="outline" onClick={agregarFila}>
+                <Plus className="h-4 w-4 mr-2" />
+                Agregar integrante
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Tip: Enter en "Número de Contacto" de la última fila agrega otra.
+              </p>
+            </div>
             {eliminarIds.length > 0 && (
               <p className="text-xs text-amber-600">
                 Al guardar se eliminarán {eliminarIds.length} integrante(s) quitado(s).
@@ -289,7 +349,8 @@ const PatrullaExternaDialog: React.FC<Props> = ({
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          {/* Pie fijo: las acciones siempre visibles aunque haya muchos integrantes */}
+          <div className="sticky bottom-0 -mx-6 px-6 py-4 bg-background border-t flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancelar
             </Button>
@@ -301,7 +362,7 @@ const PatrullaExternaDialog: React.FC<Props> = ({
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Guardando…' : 'Guardar'}
             </Button>
-          </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

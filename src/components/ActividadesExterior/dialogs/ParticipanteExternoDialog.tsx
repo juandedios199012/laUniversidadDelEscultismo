@@ -93,7 +93,7 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
             nombres: participante.nombres,
             apellidos: participante.apellidos,
             dni: participante.dni,
-            edad: participante.edad,
+            edad: String(participante.edad),
             codigo_asociado: participante.codigo_asociado ?? '',
             contacto_emergencia: participante.contacto_emergencia ?? '',
             contacto_telefono: participante.contacto_telefono ?? '',
@@ -189,10 +189,9 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
               <Label htmlFor="pext-edad">Edad *</Label>
               <Input
                 id="pext-edad"
-                type="number"
                 inputMode="numeric"
-                min={EDAD_MIN}
-                max={EDAD_MAX}
+                maxLength={2}
+                placeholder={`${EDAD_MIN} a ${EDAD_MAX}`}
                 aria-invalid={!!errors.edad}
                 {...register('edad')}
               />
