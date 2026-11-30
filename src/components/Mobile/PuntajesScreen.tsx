@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { 
   Award, TrendingUp, Star, AlertCircle, Calendar, ChevronRight, Trophy, 
   Mountain, Tent, ChevronLeft, Lock, Save, ChevronDown, FileText
@@ -88,7 +88,14 @@ interface PatrullaActividad {
   color?: string;
   icono?: string;
   total_puntaje?: number;
+  /** Nombre que devuelve api_ranking_patrullas_actividad. */
+  puntaje_total?: number;
+  /** Grupo Scout de las patrullas externas (migraciones 177/178). */
+  grupo_nombre?: string | null;
 }
+
+/** El ranking devuelve `puntaje_total`; otras fuentes usan `total_puntaje`. */
+const puntosAL = (p: PatrullaActividad) => p.puntaje_total ?? p.total_puntaje ?? 0;
 
 // ===== COMPONENTE PRINCIPAL =====
 
@@ -128,6 +135,11 @@ export default function PuntajesScreen() {
   const [patrullasActividad, setPatrullasActividad] = useState<PatrullaActividad[]>([]);
   const [puntajesAL, setPuntajesAL] = useState<Record<string, number>>({});
   const [rankingAL, setRankingAL] = useState<PatrullaActividad[]>([]);
+  // Grupo de cada patrulla, para distinguir "Cóndores" de dos grupos al puntuar
+  const grupoPorPatrullaAL = useMemo(
+    () => new Map(rankingAL.filter(p => p.grupo_nombre).map(p => [p.id, p.grupo_nombre as string])),
+    [rankingAL],
+  );
   const [rankingALExpandido, setRankingALExpandido] = useState(false);
   const [pasoAL, setPasoAL] = useState<1 | 2 | 3 | 4>(1);
 
@@ -1105,8 +1117,11 @@ export default function PuntajesScreen() {
                         'bg-linear-to-br from-orange-400 to-orange-500'
                       }`}>
                         <div className="text-center">
-                          <div className="text-lg font-bold">{p.total_puntaje || 0}</div>
+                          <div className="text-lg font-bold">{puntosAL(p)}</div>
                           <div className="text-[10px] opacity-90 truncate">{p.nombre}</div>
+                          {p.grupo_nombre && (
+                            <div className="text-[9px] opacity-80 truncate">{p.grupo_nombre}</div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1132,9 +1147,14 @@ export default function PuntajesScreen() {
                             </div>
                             <div className="flex-1 flex items-center gap-2">
                               <span className="text-lg">{patrulla.icono || '🏕️'}</span>
-                              <span className="font-semibold text-gray-800">{patrulla.nombre}</span>
+                              <span className="flex flex-col min-w-0">
+                                <span className="font-semibold text-gray-800 truncate">{patrulla.nombre}</span>
+                                {patrulla.grupo_nombre && (
+                                  <span className="text-xs text-gray-500 truncate">{patrulla.grupo_nombre}</span>
+                                )}
+                              </span>
                             </div>
-                            <div className="text-xl font-bold text-orange-600">{patrulla.total_puntaje || 0}</div>
+                            <div className="text-xl font-bold text-orange-600">{puntosAL(patrulla)}</div>
                           </div>
                         ))}
                       </div>
@@ -1259,6 +1279,7 @@ export default function PuntajesScreen() {
                   </h3>
 
                   {patrullasActividad.map(patrulla => {
+                    const grupoNombre = grupoPorPatrullaAL.get(patrulla.id);
                     const puntajeActual = puntajesAL[patrulla.id];
                     const tienePuntaje = puntajeActual !== undefined && puntajeActual > 0;
                     
@@ -1270,6 +1291,7 @@ export default function PuntajesScreen() {
                           <div className="flex items-center space-x-2">
                             <span className="text-xl">{patrulla.icono || '🏕️'}</span>
                             <span className="font-semibold">{patrulla.nombre}</span>
+                            {grupoNombre && <span className="text-xs text-gray-500">· {grupoNombre}</span>}
                             {tienePuntaje && (
                               <span className="text-xs bg-green-500 text-white px-2 py-1 rounded-full">✓</span>
                             )}

@@ -1,14 +1,18 @@
 /**
- * Lista y registro manual de participantes externos de una actividad
- * (niños que no son miembros del grupo). Independiente de la lista de
- * scouts y del Anexo 3.
+ * Participantes externos de una actividad, agrupados por patrulla
+ * (Grupo Scout → Patrulla → Integrantes). Independiente de la lista de
+ * scouts del grupo y del Anexo 3.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Edit, Plus, Search, Trash2, Users } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Edit, Plus, Search, Tent, Trash2, UserPlus, Users } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,34 +24,141 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { usePermissions } from '@/contexts/PermissionsContext';
+import { INTEGRANTES_SUGERIDOS } from '@/schemas/participanteExternoSchema';
 import {
   ParticipantesExternosService,
+  etiquetaGrupo,
+  type GrupoScoutOpcion,
+  type ListadoExternos,
   type ParticipanteExterno,
+  type PatrullaExterna,
 } from '@/services/participantesExternosService';
 import ParticipanteExternoDialog from '../dialogs/ParticipanteExternoDialog';
+import PatrullaExternaDialog from '../dialogs/PatrullaExternaDialog';
 
 interface Props {
   actividadId: string;
 }
 
-/** Minúsculas y sin tildes, para buscar sin importar cómo se escribió. */
-const normalizarBusqueda = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const TODOS = '__todos__';
+const SIN_INTEGRANTES: ParticipanteExterno[] = [];
 
+/** Minúsculas y sin tildes, para buscar sin importar cómo se escribió. */
+const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const grupoDePatrulla = (p: PatrullaExterna) =>
+  etiquetaGrupo({ region: p.grupo_region, numeral: p.grupo_numeral, nombre: p.grupo_nombre });
+
+// ---------------------------------------------------------------------------
+// Tabla de integrantes (reutilizada por cada patrulla y por "Sin patrulla")
+// ---------------------------------------------------------------------------
+interface TablaProps {
+  integrantes: ParticipanteExterno[];
+  puedeGestionar: boolean;
+  onEditar: (p: ParticipanteExterno) => void;
+  onEliminar: (p: ParticipanteExterno) => void;
+}
+
+function TablaIntegrantes({ integrantes, puedeGestionar, onEditar, onEliminar }: TablaProps) {
+  if (integrantes.length === 0) {
+    return <p className="text-sm text-muted-foreground py-3 px-2">Sin integrantes.</p>;
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-muted-foreground">
+            <th className="text-left py-2 px-2 font-medium w-10">#</th>
+            <th className="text-left py-2 px-2 font-medium">Nombres</th>
+            <th className="text-left py-2 px-2 font-medium">Apellidos</th>
+            <th className="text-left py-2 px-2 font-medium">DNI</th>
+            <th className="text-center py-2 px-2 font-medium">Edad</th>
+            <th className="text-left py-2 px-2 font-medium">Código Asociado</th>
+            <th className="text-left py-2 px-2 font-medium">Contacto Emergencia</th>
+            <th className="text-left py-2 px-2 font-medium">Número de Contacto</th>
+            {puedeGestionar && <th className="py-2 px-2" />}
+          </tr>
+        </thead>
+        <tbody>
+          {integrantes.map((p, i) => (
+            <tr key={p.id} className="border-b last:border-0 hover:bg-muted/50">
+              <td className="py-2 px-2 text-muted-foreground">{i + 1}</td>
+              <td className="py-2 px-2">{p.nombres}</td>
+              <td className="py-2 px-2">{p.apellidos}</td>
+              <td className="py-2 px-2 font-mono">{p.dni}</td>
+              <td className="py-2 px-2 text-center">{p.edad}</td>
+              <td className="py-2 px-2 font-mono">{p.codigo_asociado || '—'}</td>
+              <td className="py-2 px-2">
+                {p.contacto_emergencia || <span className="text-amber-600">Falta completar</span>}
+              </td>
+              <td className="py-2 px-2 font-mono whitespace-nowrap">
+                {p.contacto_telefono ? (
+                  <a href={`tel:${p.contacto_telefono}`} className="text-blue-600 hover:underline">
+                    {p.contacto_telefono}
+                  </a>
+                ) : (
+                  <span className="text-amber-600 font-sans">Falta completar</span>
+                )}
+              </td>
+              {puedeGestionar && (
+                <td className="py-2 px-2">
+                  <div className="flex justify-end gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => onEditar(p)} title="Editar o mover de patrulla">
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                      onClick={() => onEliminar(p)}
+                      title="Eliminar"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tarjeta principal
+// ---------------------------------------------------------------------------
 const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
   const { tienePermisoAireLibre } = usePermissions();
   const puedeGestionar = tienePermisoAireLibre('inscribir_participantes');
 
-  const [participantes, setParticipantes] = useState<ParticipanteExterno[]>([]);
+  const [listado, setListado] = useState<ListadoExternos>({ patrullas: [], participantes: [] });
   const [cargando, setCargando] = useState(true);
+  const [grupos, setGrupos] = useState<GrupoScoutOpcion[]>([]);
+  const [cargandoGrupos, setCargandoGrupos] = useState(false);
+
   const [busqueda, setBusqueda] = useState('');
-  const [dialogAbierto, setDialogAbierto] = useState(false);
-  const [editando, setEditando] = useState<ParticipanteExterno | null>(null);
+  const [filtroGrupo, setFiltroGrupo] = useState(TODOS);
+  const [abiertas, setAbiertas] = useState<Set<string>>(new Set());
+
+  // Diálogos
+  const [patrullaDialog, setPatrullaDialog] = useState<{ open: boolean; patrulla: PatrullaExterna | null }>({
+    open: false,
+    patrulla: null,
+  });
+  const [participanteDialog, setParticipanteDialog] = useState<{
+    open: boolean;
+    participante: ParticipanteExterno | null;
+    patrullaInicial: string | null;
+  }>({ open: false, participante: null, patrullaInicial: null });
   const [aEliminar, setAEliminar] = useState<ParticipanteExterno | null>(null);
+  const [patrullaAEliminar, setPatrullaAEliminar] = useState<PatrullaExterna | null>(null);
+  const [eliminarConIntegrantes, setEliminarConIntegrantes] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
-      setParticipantes(await ParticipantesExternosService.listar(actividadId));
+      setListado(await ParticipantesExternosService.listar(actividadId));
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -55,27 +166,79 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
     }
   }, [actividadId]);
 
+  const cargarGrupos = useCallback(async () => {
+    setCargandoGrupos(true);
+    try {
+      setGrupos(await ParticipantesExternosService.listarGrupos());
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setCargandoGrupos(false);
+    }
+  }, []);
+
   useEffect(() => {
     cargar();
   }, [cargar]);
 
-  const filtrados = useMemo(() => {
-    const q = normalizarBusqueda(busqueda.trim());
-    if (!q) return participantes;
-    return participantes.filter((p) =>
-      normalizarBusqueda(`${p.nombres} ${p.apellidos} ${p.dni} ${p.codigo_asociado ?? ''}`).includes(q),
-    );
-  }, [participantes, busqueda]);
+  // Integrantes por patrulla (null = sin patrulla)
+  const porPatrulla = useMemo(() => {
+    const mapa = new Map<string | null, ParticipanteExterno[]>();
+    for (const p of listado.participantes) {
+      const k = p.patrulla_actividad_id;
+      mapa.set(k, [...(mapa.get(k) ?? []), p]);
+    }
+    return mapa;
+  }, [listado.participantes]);
 
-  const abrirNuevo = () => {
-    setEditando(null);
-    setDialogAbierto(true);
+  const gruposEnUso = useMemo(() => {
+    const m = new Map<string, string>();
+    listado.patrullas.forEach((p) => m.set(p.grupo_scout_id, grupoDePatrulla(p)));
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [listado.patrullas]);
+
+  const q = normalizar(busqueda.trim());
+  const coincide = (p: ParticipanteExterno) =>
+    normalizar(`${p.nombres} ${p.apellidos} ${p.dni} ${p.codigo_asociado ?? ''}`).includes(q);
+
+  /** Patrullas visibles con sus integrantes ya filtrados. */
+  const visibles = useMemo(() => {
+    return listado.patrullas
+      .filter((p) => filtroGrupo === TODOS || p.grupo_scout_id === filtroGrupo)
+      .map((p) => {
+        const integrantes = porPatrulla.get(p.id) ?? [];
+        if (!q) return { patrulla: p, integrantes };
+        const cabeceraCoincide = normalizar(`${p.nombre} ${grupoDePatrulla(p)}`).includes(q);
+        return { patrulla: p, integrantes: cabeceraCoincide ? integrantes : integrantes.filter(coincide) };
+      })
+      .filter(({ patrulla, integrantes }) =>
+        !q || integrantes.length > 0 || normalizar(`${patrulla.nombre} ${grupoDePatrulla(patrulla)}`).includes(q),
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listado.patrullas, porPatrulla, filtroGrupo, q]);
+
+  const sinPatrulla = useMemo(() => {
+    const lista = porPatrulla.get(null) ?? [];
+    return q ? lista.filter(coincide) : lista;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [porPatrulla, q]);
+
+  const toggle = (id: string) =>
+    setAbiertas((prev) => {
+      const s = new Set(prev);
+      if (s.has(id)) s.delete(id);
+      else s.add(id);
+      return s;
+    });
+
+  // Acciones
+  const abrirPatrulla = (patrulla: PatrullaExterna | null) => {
+    if (grupos.length === 0) cargarGrupos();
+    setPatrullaDialog({ open: true, patrulla });
   };
 
-  const abrirEdicion = (p: ParticipanteExterno) => {
-    setEditando(p);
-    setDialogAbierto(true);
-  };
+  const abrirParticipante = (participante: ParticipanteExterno | null, patrullaInicial: string | null) =>
+    setParticipanteDialog({ open: true, participante, patrullaInicial });
 
   const confirmarEliminar = async () => {
     if (!aEliminar) return;
@@ -90,19 +253,46 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
     }
   };
 
+  const confirmarEliminarPatrulla = async () => {
+    if (!patrullaAEliminar) return;
+    try {
+      await ParticipantesExternosService.eliminarPatrulla(patrullaAEliminar.id, eliminarConIntegrantes);
+      toast.success(
+        eliminarConIntegrantes ? 'Patrulla e integrantes eliminados' : 'Patrulla eliminada; integrantes en "Sin patrulla"',
+      );
+      await cargar();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setPatrullaAEliminar(null);
+      setEliminarConIntegrantes(false);
+    }
+  };
+
+  // Referencia estable: el diálogo reinicia el formulario cuando cambia
+  const patrullaDialogId = patrullaDialog.patrulla?.id;
+  const integrantesDialog = useMemo(
+    () => (patrullaDialogId ? (porPatrulla.get(patrullaDialogId) ?? SIN_INTEGRANTES) : SIN_INTEGRANTES),
+    [patrullaDialogId, porPatrulla],
+  );
+
+  const total = listado.participantes.length;
+  const integrantesPatrullaAEliminar = patrullaAEliminar ? (porPatrulla.get(patrullaAEliminar.id)?.length ?? 0) : 0;
+  const hayBusqueda = q.length > 0 || filtroGrupo !== TODOS;
+
   return (
     <Card className="mt-4">
-      <CardHeader className="flex flex-row items-center justify-between gap-4">
+      <CardHeader className="flex flex-row items-center justify-between gap-4 flex-wrap">
         <div>
           <CardTitle>Participantes externos</CardTitle>
           <CardDescription>
-            {participantes.length} registrados · niños de otros grupos que no son miembros del grupo
+            {gruposEnUso.length} grupos · {listado.patrullas.length} patrullas · {total} participantes
           </CardDescription>
         </div>
         {puedeGestionar && (
-          <Button onClick={abrirNuevo}>
+          <Button onClick={() => abrirPatrulla(null)}>
             <Plus className="h-4 w-4 mr-2" />
-            Registrar participante
+            Registrar patrulla
           </Button>
         )}
       </CardHeader>
@@ -110,100 +300,155 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
       <CardContent>
         {cargando ? (
           <p className="text-center text-muted-foreground py-8">Cargando…</p>
-        ) : participantes.length === 0 ? (
+        ) : listado.patrullas.length === 0 && total === 0 ? (
           <div className="text-center py-10">
             <Users className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground">Aún no hay participantes externos.</p>
+            <p className="text-muted-foreground">Aún no hay patrullas externas registradas.</p>
           </div>
         ) : (
-          <>
-            <div className="relative mb-3 max-w-sm">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                placeholder="Buscar por nombre, DNI o código"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                aria-label="Buscar participante externo"
-              />
+          <div className="space-y-3">
+            {/* Filtros */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1 max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  placeholder="Buscar patrulla, nombre, DNI o código"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  aria-label="Buscar participantes externos"
+                />
+              </div>
+              <Select value={filtroGrupo} onValueChange={setFiltroGrupo}>
+                <SelectTrigger className="sm:w-72" aria-label="Filtrar por Grupo Scout">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={TODOS}>Todos los grupos</SelectItem>
+                  {gruposEnUso.map(([id, etiqueta]) => (
+                    <SelectItem key={id} value={id}>{etiqueta}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left py-2 px-2 font-medium w-12">#</th>
-                    <th className="text-left py-2 px-2 font-medium">Nombres</th>
-                    <th className="text-left py-2 px-2 font-medium">Apellidos</th>
-                    <th className="text-left py-2 px-2 font-medium">DNI</th>
-                    <th className="text-center py-2 px-2 font-medium">Edad</th>
-                    <th className="text-left py-2 px-2 font-medium">Código Asociado</th>
-                    <th className="text-left py-2 px-2 font-medium">Contacto Emergencia</th>
-                    <th className="text-left py-2 px-2 font-medium">Número de Contacto</th>
-                    {puedeGestionar && <th className="py-2 px-2" />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtrados.map((p, i) => (
-                    <tr key={p.id} className="border-b hover:bg-muted/50">
-                      <td className="py-2 px-2 text-muted-foreground">{i + 1}</td>
-                      <td className="py-2 px-2">{p.nombres}</td>
-                      <td className="py-2 px-2">{p.apellidos}</td>
-                      <td className="py-2 px-2 font-mono">{p.dni}</td>
-                      <td className="py-2 px-2 text-center">{p.edad}</td>
-                      <td className="py-2 px-2 font-mono">{p.codigo_asociado || '—'}</td>
-                      <td className="py-2 px-2">
-                        {p.contacto_emergencia || <span className="text-amber-600">Falta completar</span>}
-                      </td>
-                      <td className="py-2 px-2 font-mono whitespace-nowrap">
-                        {p.contacto_telefono ? (
-                          <a href={`tel:${p.contacto_telefono}`} className="text-blue-600 hover:underline">
-                            {p.contacto_telefono}
-                          </a>
-                        ) : (
-                          <span className="text-amber-600 font-sans">Falta completar</span>
-                        )}
-                      </td>
+            {/* Sin patrulla: registros previos o de patrullas eliminadas */}
+            {sinPatrulla.length > 0 && filtroGrupo === TODOS && (
+              <div className="rounded-md border border-amber-300 bg-amber-50/50">
+                <div className="flex items-center gap-2 px-3 py-2 text-amber-700 font-medium text-sm">
+                  <AlertTriangle className="h-4 w-4" />
+                  Sin patrulla · {sinPatrulla.length} participante(s). Usa ✎ para asignarlos a una patrulla.
+                </div>
+                <div className="bg-white border-t">
+                  <TablaIntegrantes
+                    integrantes={sinPatrulla}
+                    puedeGestionar={puedeGestionar}
+                    onEditar={(p) => abrirParticipante(p, null)}
+                    onEliminar={setAEliminar}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Patrullas */}
+            {visibles.map(({ patrulla, integrantes }) => {
+              const cantidad = porPatrulla.get(patrulla.id)?.length ?? 0;
+              const fueraDeRango = cantidad < INTEGRANTES_SUGERIDOS.min || cantidad > INTEGRANTES_SUGERIDOS.max;
+              const abierta = abiertas.has(patrulla.id) || (hayBusqueda && q.length > 0);
+              return (
+                <Collapsible key={patrulla.id} open={abierta} onOpenChange={() => toggle(patrulla.id)}>
+                  <div className="rounded-md border">
+                    <div className="flex items-center gap-2 px-3 py-2">
+                      <CollapsibleTrigger asChild>
+                        <button
+                          type="button"
+                          className="flex flex-1 items-center gap-2 text-left min-w-0"
+                          aria-label={`${abierta ? 'Contraer' : 'Expandir'} patrulla ${patrulla.nombre}`}
+                        >
+                          <ChevronRight className={`h-4 w-4 shrink-0 transition-transform ${abierta ? 'rotate-90' : ''}`} />
+                          <Tent className="h-4 w-4 shrink-0 text-blue-600" />
+                          <span className="font-medium truncate">{patrulla.nombre}</span>
+                          <span className="text-sm text-muted-foreground truncate">· {grupoDePatrulla(patrulla)}</span>
+                          <Badge
+                            variant="outline"
+                            className={`ml-auto shrink-0 ${fueraDeRango ? 'border-amber-400 text-amber-700' : ''}`}
+                            title={
+                              fueraDeRango
+                                ? `Una patrulla suele tener de ${INTEGRANTES_SUGERIDOS.min} a ${INTEGRANTES_SUGERIDOS.max} integrantes`
+                                : undefined
+                            }
+                          >
+                            {fueraDeRango && <AlertTriangle className="h-3 w-3 mr-1" />}
+                            {cantidad} integrante{cantidad === 1 ? '' : 's'}
+                          </Badge>
+                        </button>
+                      </CollapsibleTrigger>
                       {puedeGestionar && (
-                        <td className="py-2 px-2">
-                          <div className="flex justify-end gap-1">
-                            <Button size="sm" variant="ghost" onClick={() => abrirEdicion(p)} title="Editar">
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-red-500 hover:text-red-700 hover:bg-red-50"
-                              onClick={() => setAEliminar(p)}
-                              title="Eliminar"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </td>
+                        <div className="flex gap-1 shrink-0">
+                          <Button size="sm" variant="ghost" onClick={() => abrirParticipante(null, patrulla.id)} title="Agregar integrante">
+                            <UserPlus className="h-4 w-4" />
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => abrirPatrulla(patrulla)} title="Editar patrulla">
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                            onClick={() => setPatrullaAEliminar(patrulla)}
+                            title="Eliminar patrulla"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {filtrados.length === 0 && (
-                <p className="text-center text-muted-foreground py-6">Sin resultados para “{busqueda}”.</p>
-              )}
-            </div>
-          </>
+                    </div>
+                    <CollapsibleContent className="border-t">
+                      <TablaIntegrantes
+                        integrantes={integrantes}
+                        puedeGestionar={puedeGestionar}
+                        onEditar={(p) => abrirParticipante(p, null)}
+                        onEliminar={setAEliminar}
+                      />
+                    </CollapsibleContent>
+                  </div>
+                </Collapsible>
+              );
+            })}
+
+            {visibles.length === 0 && sinPatrulla.length === 0 && (
+              <p className="text-center text-muted-foreground py-6">Sin resultados.</p>
+            )}
+          </div>
         )}
       </CardContent>
 
       {puedeGestionar && (
-        <ParticipanteExternoDialog
-          open={dialogAbierto}
-          onOpenChange={setDialogAbierto}
-          actividadId={actividadId}
-          participante={editando}
-          onSaved={cargar}
-        />
+        <>
+          <PatrullaExternaDialog
+            open={patrullaDialog.open}
+            onOpenChange={(open) => setPatrullaDialog((d) => ({ ...d, open }))}
+            actividadId={actividadId}
+            patrulla={patrullaDialog.patrulla}
+            integrantesActuales={integrantesDialog}
+            grupos={grupos}
+            cargandoGrupos={cargandoGrupos}
+            recargarGrupos={cargarGrupos}
+            onSaved={cargar}
+          />
+          <ParticipanteExternoDialog
+            open={participanteDialog.open}
+            onOpenChange={(open) => setParticipanteDialog((d) => ({ ...d, open }))}
+            actividadId={actividadId}
+            participante={participanteDialog.participante}
+            patrullas={listado.patrullas}
+            patrullaInicial={participanteDialog.patrullaInicial}
+            onSaved={cargar}
+          />
+        </>
       )}
 
+      {/* Eliminar participante */}
       <AlertDialog open={aEliminar !== null} onOpenChange={(o) => !o && setAEliminar(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -215,6 +460,43 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId }) => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={confirmarEliminar}>
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Eliminar patrulla */}
+      <AlertDialog
+        open={patrullaAEliminar !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setPatrullaAEliminar(null);
+            setEliminarConIntegrantes(false);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar la patrulla {patrullaAEliminar?.nombre}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {integrantesPatrullaAEliminar > 0
+                ? `Sus ${integrantesPatrullaAEliminar} integrante(s) pasarán a "Sin patrulla", salvo que marques la opción de abajo.`
+                : 'La patrulla no tiene integrantes.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {integrantesPatrullaAEliminar > 0 && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={eliminarConIntegrantes}
+                onCheckedChange={(v) => setEliminarConIntegrantes(v === true)}
+              />
+              Eliminar también a los {integrantesPatrullaAEliminar} integrante(s)
+            </label>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={confirmarEliminarPatrulla}>
               Eliminar
             </AlertDialogAction>
           </AlertDialogFooter>

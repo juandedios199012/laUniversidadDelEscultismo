@@ -1,9 +1,9 @@
 /**
- * Registro / edición manual de un participante externo.
- * "Guardar y registrar otro" mantiene el diálogo abierto para cargar
- * muchos registros seguidos con el teclado.
+ * Alta suelta / edición de UN participante externo: agregar un integrante a
+ * una patrulla existente, corregir sus datos o moverlo a otra patrulla.
+ * (El alta de una patrulla completa está en PatrullaExternaDialog.)
  */
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   participanteExternoSchema,
   EDAD_MIN,
@@ -29,9 +30,13 @@ import {
 import {
   ParticipantesExternosService,
   ParticipanteExternoError,
+  etiquetaGrupo,
   type ParticipanteExterno,
-  type CodigoErrorParticipanteExterno,
+  type PatrullaExterna,
 } from '@/services/participantesExternosService';
+import { CampoError } from '../components/CampoError';
+
+const SIN_PATRULLA = '__sin_patrulla__';
 
 interface Props {
   open: boolean;
@@ -39,6 +44,9 @@ interface Props {
   actividadId: string;
   /** null = registrar nuevo */
   participante: ParticipanteExterno | null;
+  patrullas: PatrullaExterna[];
+  /** Patrulla preseleccionada al registrar uno nuevo ("+ integrante"). */
+  patrullaInicial: string | null;
   onSaved: () => void;
 }
 
@@ -52,22 +60,17 @@ const VACIO: ParticipanteExternoInput = {
   contacto_telefono: '',
 };
 
-/** Errores de negocio del servidor que se muestran junto a su campo (UX). */
-const CAMPO_POR_ERROR: Partial<Record<CodigoErrorParticipanteExterno, keyof ParticipanteExternoInput>> = {
-  DNI_DUPLICADO: 'dni',
-  DNI_ES_SCOUT: 'dni',
-  COD_DUPLICADO: 'codigo_asociado',
-  COD_ES_SCOUT: 'codigo_asociado',
-};
-
 const ParticipanteExternoDialog: React.FC<Props> = ({
   open,
   onOpenChange,
   actividadId,
   participante,
+  patrullas,
+  patrullaInicial,
   onSaved,
 }) => {
   const esEdicion = participante !== null;
+  const [patrullaId, setPatrullaId] = useState<string>(SIN_PATRULLA);
 
   const {
     register,
@@ -83,6 +86,7 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
 
   useEffect(() => {
     if (!open) return;
+    setPatrullaId((participante ? participante.patrulla_actividad_id : patrullaInicial) ?? SIN_PATRULLA);
     reset(
       participante
         ? {
@@ -96,12 +100,17 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
           }
         : VACIO,
     );
-  }, [open, participante, reset]);
+  }, [open, participante, patrullaInicial, reset]);
 
   const guardar = (registrarOtro: boolean) =>
     handleSubmit(async (datos) => {
       try {
-        await ParticipantesExternosService.guardar(actividadId, datos, participante?.id);
+        await ParticipantesExternosService.guardar(
+          actividadId,
+          datos,
+          patrullaId === SIN_PATRULLA ? null : patrullaId,
+          participante?.id,
+        );
         toast.success(esEdicion ? 'Participante actualizado' : `${datos.nombres} ${datos.apellidos} registrado`);
         onSaved();
         if (registrarOtro) {
@@ -112,8 +121,9 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
         }
       } catch (err) {
         const e = err as ParticipanteExternoError;
-        const campo = e.code ? CAMPO_POR_ERROR[e.code] : undefined;
-        if (campo) {
+        // El servidor indica el campo: el error se muestra junto a él (UX)
+        const campo = e.campo as keyof ParticipanteExternoInput | undefined;
+        if (campo && campo in VACIO) {
           setError(campo, { message: e.message });
           setFocus(campo);
         } else {
@@ -121,9 +131,6 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
         }
       }
     });
-
-  const campoError = (msg?: string) =>
-    msg ? <p className="text-xs text-red-600" role="alert">{msg}</p> : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -139,16 +146,32 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
         </DialogHeader>
 
         <form onSubmit={guardar(false)} className="space-y-4" noValidate autoComplete="off">
+          <div className="space-y-1">
+            <Label htmlFor="pext-patrulla">Patrulla</Label>
+            <Select value={patrullaId} onValueChange={setPatrullaId}>
+              <SelectTrigger id="pext-patrulla">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={SIN_PATRULLA}>Sin patrulla</SelectItem>
+                {patrullas.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.nombre} · {etiquetaGrupo({ region: p.grupo_region, numeral: p.grupo_numeral, nombre: p.grupo_nombre })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <Label htmlFor="pext-nombres">Nombres *</Label>
               <Input id="pext-nombres" maxLength={100} autoFocus aria-invalid={!!errors.nombres} {...register('nombres')} />
-              {campoError(errors.nombres?.message)}
+              <CampoError mensaje={errors.nombres?.message} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="pext-apellidos">Apellidos *</Label>
               <Input id="pext-apellidos" maxLength={100} aria-invalid={!!errors.apellidos} {...register('apellidos')} />
-              {campoError(errors.apellidos?.message)}
+              <CampoError mensaje={errors.apellidos?.message} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="pext-dni">DNI *</Label>
@@ -160,7 +183,7 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
                 aria-invalid={!!errors.dni}
                 {...register('dni')}
               />
-              {campoError(errors.dni?.message)}
+              <CampoError mensaje={errors.dni?.message} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="pext-edad">Edad *</Label>
@@ -173,7 +196,7 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
                 aria-invalid={!!errors.edad}
                 {...register('edad')}
               />
-              {campoError(errors.edad?.message)}
+              <CampoError mensaje={errors.edad?.message} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="pext-codigo">Código Asociado</Label>
@@ -185,7 +208,7 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
                 aria-invalid={!!errors.codigo_asociado}
                 {...register('codigo_asociado')}
               />
-              {campoError(errors.codigo_asociado?.message)}
+              <CampoError mensaje={errors.codigo_asociado?.message} />
             </div>
           </div>
 
@@ -201,7 +224,7 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
                   aria-invalid={!!errors.contacto_emergencia}
                   {...register('contacto_emergencia')}
                 />
-                {campoError(errors.contacto_emergencia?.message)}
+                <CampoError mensaje={errors.contacto_emergencia?.message} />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="pext-telefono">Número de Contacto *</Label>
@@ -214,7 +237,7 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
                   aria-invalid={!!errors.contacto_telefono}
                   {...register('contacto_telefono')}
                 />
-                {campoError(errors.contacto_telefono?.message)}
+                <CampoError mensaje={errors.contacto_telefono?.message} />
               </div>
             </div>
           </fieldset>

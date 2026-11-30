@@ -364,6 +364,9 @@ export interface PatrullaActividad {
   orden: number;
   cantidad_participantes?: number;
   puntaje_total?: number;
+  /** Solo en patrullas externas (migración 177). */
+  grupo_scout_id?: string | null;
+  grupo_nombre?: string | null;
 }
 
 export interface NuevaPatrullaActividad {

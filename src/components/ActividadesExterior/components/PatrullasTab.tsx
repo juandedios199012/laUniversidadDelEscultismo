@@ -302,6 +302,9 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
                       </div>
                       <div>
                         <CardTitle className="text-base">{patrulla.nombre}</CardTitle>
+                        {patrulla.grupo_nombre && (
+                          <p className="text-xs text-muted-foreground">{patrulla.grupo_nombre}</p>
+                        )}
                         {rankings.length > 0 && (
                           <div className="flex items-center gap-1 mt-1">
                             <Trophy className="h-3 w-3 text-amber-500" />
@@ -400,7 +403,12 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
                     {patrulla.icono}
                   </div>
                   <div className="flex-1">
-                    <p className="font-medium">{patrulla.nombre}</p>
+                    <p className="font-medium">
+                      {patrulla.nombre}
+                      {patrulla.grupo_nombre && (
+                        <span className="font-normal text-muted-foreground"> · {patrulla.grupo_nombre}</span>
+                      )}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {patrulla.cantidad_participantes || 0} participantes
                     </p>

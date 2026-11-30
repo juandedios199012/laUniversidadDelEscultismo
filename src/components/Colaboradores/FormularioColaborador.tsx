@@ -266,6 +266,7 @@ export const FormularioColaboradorComponent: React.FC<FormularioColaboradorProps
       const { data, error } = await supabase
         .from('grupos_scout')
         .select('id, nombre, numeral, localidad, region')
+        .eq('es_externo', false) // los grupos externos solo existen para eventos
         .order('numeral', { ascending: true });
 
       if (error) throw error;

@@ -81,3 +81,80 @@ export const participanteExternoSchema = z.object({
 export type ParticipanteExternoInput = z.input<typeof participanteExternoSchema>;
 /** Valores ya validados y normalizados. */
 export type ParticipanteExternoData = z.output<typeof participanteExternoSchema>;
+
+// ============================================================================
+// PATRULLA EXTERNA (cabecera + integrantes), como en el Google Form
+// ============================================================================
+
+/** Tamaño habitual de una patrulla. Solo se usa para AVISAR, no bloquea. */
+export const INTEGRANTES_SUGERIDOS = { min: 2, max: 8 } as const;
+
+const PATRULLA_REGEX = /^[\p{L}\d][\p{L}\d\s'.-]*$/u;
+
+/** Un integrante: los mismos campos del participante + id si ya existe. */
+export const integranteSchema = participanteExternoSchema.extend({
+  id: z.string().optional(),
+});
+
+export const patrullaExternaSchema = z
+  .object({
+    grupo_scout_id: z.string().min(1, 'Selecciona un Grupo Scout'),
+    nombre: nombreSchema('Patrulla', PATRULLA_REGEX),
+    integrantes: z.array(integranteSchema),
+  })
+  // DNI y Código Asociado no se pueden repetir dentro de la misma patrulla
+  .superRefine((p, ctx) => {
+    const vistos = { dni: new Map<string, number>(), codigo_asociado: new Map<string, number>() };
+    p.integrantes.forEach((it, i) => {
+      (['dni', 'codigo_asociado'] as const).forEach((campo) => {
+        const valor = it[campo];
+        if (!valor) return;
+        const previo = vistos[campo].get(valor);
+        if (previo !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['integrantes', i, campo],
+            message: `Repetido con la fila ${previo + 1}`,
+          });
+        } else {
+          vistos[campo].set(valor, i);
+        }
+      });
+    });
+  });
+
+export type PatrullaExternaInput = z.input<typeof patrullaExternaSchema>;
+export type PatrullaExternaData = z.output<typeof patrullaExternaSchema>;
+
+// ============================================================================
+// GRUPO SCOUT EXTERNO (alta rápida desde "buscar o crear")
+// Campos obligatorios del módulo Grupo Scout; la fecha de fundación es
+// opcional para grupos externos (ver migración 177).
+// ============================================================================
+
+/** Departamentos del Perú (para evitar variantes escritas a mano). */
+export const REGIONES_PERU = [
+  'Amazonas', 'Áncash', 'Apurímac', 'Arequipa', 'Ayacucho', 'Cajamarca', 'Callao',
+  'Cusco', 'Huancavelica', 'Huánuco', 'Ica', 'Junín', 'La Libertad', 'Lambayeque',
+  'Lima', 'Loreto', 'Madre de Dios', 'Moquegua', 'Pasco', 'Piura', 'Puno',
+  'San Martín', 'Tacna', 'Tumbes', 'Ucayali',
+] as const;
+
+const textoSchema = (campo: string, max: number) =>
+  z
+    .string()
+    .transform(normalizarNombre)
+    .pipe(z.string().min(2, `${campo}: mínimo 2 caracteres`).max(max, `${campo}: máximo ${max} caracteres`));
+
+export const grupoScoutExternoSchema = z.object({
+  nombre: textoSchema('Nombre', 150),
+  numeral: z
+    .string()
+    .transform((v) => v.trim().toUpperCase())
+    .pipe(z.string().regex(/^[0-9A-Z-]{1,10}$/, 'Numeral inválido (ej. 12)')),
+  localidad: textoSchema('Localidad', 100),
+  region: z.enum(REGIONES_PERU, { message: 'Selecciona una región' }),
+});
+
+export type GrupoScoutExternoInput = z.input<typeof grupoScoutExternoSchema>;
+export type GrupoScoutExternoData = z.output<typeof grupoScoutExternoSchema>;
