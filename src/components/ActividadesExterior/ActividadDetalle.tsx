@@ -3,12 +3,13 @@
  * Vista completa con programa, participantes, presupuesto, etc.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ArrowLeft,
   Calendar,
   MapPin,
   Users,
+  Tent,
   FileText,
   ClipboardList,
   Award,
@@ -99,11 +100,21 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const externos = useParticipantesExternos(actividadId, tienePermisoAireLibre('tab_participantes'));
   const totalExternos = externos.listado.participantes.length;
   const [subTabParticipantes, setSubTabParticipantes] = useState<'scouts' | 'externos'>('scouts');
+  const subTabElegidoPorUsuario = useRef(false);
   
   const [loading, setLoading] = useState(true);
   const [actividad, setActividad] = useState<ActividadExteriorCompleta | null>(null);
   const [activeTab, setActiveTab] = useState('resumen');
   const [programasExpandidos, setProgramasExpandidos] = useState<Set<string>>(new Set());
+
+  // En eventos abiertos los externos son mayoría: abrir directamente en esa vista
+  // (solo la primera vez y si el usuario no eligió otra cosa)
+  const cantidadScouts = actividad?.participantes.length ?? 0;
+  useEffect(() => {
+    if (!externos.cargando && !subTabElegidoPorUsuario.current && totalExternos > cantidadScouts) {
+      setSubTabParticipantes('externos');
+    }
+  }, [externos.cargando, totalExternos, cantidadScouts]);
   
   // Dialogs
   const [showEliminarDialog, setShowEliminarDialog] = useState(false);
@@ -968,18 +979,40 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
         {/* Tab Participantes: sub-pestañas para que los externos (la mayoría en
             eventos abiertos) no queden escondidos debajo de la lista de scouts */}
         <TabsContent value="participantes">
-          <Tabs value={subTabParticipantes} onValueChange={(v) => setSubTabParticipantes(v as 'scouts' | 'externos')}>
-            <TabsList className="mb-3">
-              <TabsTrigger value="scouts">Scouts del grupo ({actividad.participantes.length})</TabsTrigger>
-              <TabsTrigger value="externos">
-                Externos ({externos.cargando ? '…' : totalExternos})
-              </TabsTrigger>
-            </TabsList>
+          <Tabs
+            value={subTabParticipantes}
+            onValueChange={(v) => {
+              subTabElegidoPorUsuario.current = true;
+              setSubTabParticipantes(v as 'scouts' | 'externos');
+            }}
+          >
+            {/* Selector con estilo propio (no igual a las pestañas principales) para que se note */}
+            <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-2">
+              <span className="text-sm font-medium text-muted-foreground">¿Qué participantes quieres ver?</span>
+              <TabsList className="h-auto p-1 grid grid-cols-2 w-full sm:inline-grid sm:w-auto rounded-lg border bg-muted/60">
+                <TabsTrigger
+                  value="scouts"
+                  className="gap-2 px-4 py-2 data-[state=active]:bg-white data-[state=active]:shadow-sm"
+                >
+                  <Users className="h-4 w-4" />
+                  Scouts del grupo
+                  <Badge variant="secondary">{actividad.participantes.length}</Badge>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="externos"
+                  className="gap-2 px-4 py-2 data-[state=active]:bg-white data-[state=active]:shadow-sm"
+                >
+                  <Tent className="h-4 w-4" />
+                  Externos (otros grupos)
+                  <Badge variant="secondary">{externos.cargando ? '…' : totalExternos}</Badge>
+                </TabsTrigger>
+              </TabsList>
+            </div>
             <TabsContent value="scouts">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>Participantes</CardTitle>
+                <CardTitle>Scouts del grupo</CardTitle>
                 <CardDescription>
                   {actividad.participantes.length} inscritos • {participantesConfirmados} confirmados
                 </CardDescription>
