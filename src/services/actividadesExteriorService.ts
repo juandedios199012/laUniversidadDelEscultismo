@@ -3217,24 +3217,6 @@ export class ActividadesExteriorService {
     if (!data?.success) throw new Error(data?.error || 'Error al eliminar subcampo');
   }
 
-  /**
-   * Obtener ranking por sub campo
-   */
-  static async rankingPorSubcampo(
-    actividadId: string,
-    subcampoId?: string
-  ): Promise<any[]> {
-    const { data, error } = await supabase.rpc('api_ranking_por_subcampo', {
-      p_actividad_id: actividadId,
-      p_subcampo_id: subcampoId || null,
-    });
-
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al obtener ranking');
-
-    return data.data || [];
-  }
-
   // ============= INVENTARIO =============
 
   /**

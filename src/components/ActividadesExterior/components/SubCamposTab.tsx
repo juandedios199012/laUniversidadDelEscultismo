@@ -1,7 +1,11 @@
 /**
- * SubCamposTab - Gestión de Sub Campos a nivel de Actividad
- * Los Sub Campos dividen las patrullas en grupos permanentes durante toda la actividad
- * Útil para campamentos grandes donde compiten entre sub campos
+ * SubCamposTab - Gestión de Sub Campos a nivel de Actividad.
+ * Dos modos (se elige por actividad):
+ *  - Por patrullas: cada patrulla pertenece a un sub campo (campamentos).
+ *  - Por juegos: cada juego pertenece a un sub campo y todas las patrullas
+ *    recorren todos los sub campos (juego amplio). Los juegos se asignan
+ *    desde la pestaña Programa.
+ * El puntaje de cada sub campo lo calcula la BD según el modo.
  */
 
 import React, { useState, useEffect } from 'react';
@@ -21,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SubcamposService, type ModoSubcampos } from '@/services/subcamposService';
 import {
   Dialog,
   DialogContent,
@@ -73,19 +78,30 @@ interface SubCamposTabProps {
   actividadId: string;
   patrullas: PatrullaActividad[];
   onRefresh: () => void;
+  modo: ModoSubcampos;
+  onCambiarModo: (modo: ModoSubcampos) => void;
+  /** Nombres de los juegos asignados a cada sub campo (modo por juegos). */
+  juegosPorSubcampo: Map<string, string[]>;
+  totalJuegos: number;
 }
 
 const SubCamposTab: React.FC<SubCamposTabProps> = ({
   actividadId,
   patrullas,
   onRefresh,
+  modo,
+  onCambiarModo,
+  juegosPorSubcampo,
+  totalJuegos,
 }) => {
+  const porJuegos = modo === 'JUEGOS';
   const { puedeCrear, puedeEditar, puedeEliminar } = usePermissions();
   
   // Estado
   const [subcampos, setSubcampos] = useState<SubCampo[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [, setRankingSubcampos] = useState<any[]>([]);
+  // Puntaje real de cada sub campo (lo calcula la BD según el modo)
+  const [puntajePorSubcampo, setPuntajePorSubcampo] = useState<Map<string, number>>(new Map());
   
   // Dialogs
   const [showCrearDialog, setShowCrearDialog] = useState(false);
@@ -106,7 +122,8 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
   // Cargar sub campos
   useEffect(() => {
     cargarSubcampos();
-  }, [actividadId]);
+    // El modo cambia cómo se calcula el puntaje de cada sub campo
+  }, [actividadId, modo]);
 
   const cargarSubcampos = async () => {
     try {
@@ -114,9 +131,8 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
       const data = await ActividadesExteriorService.listarSubcampos(actividadId);
       setSubcampos(data);
       
-      // Cargar ranking de sub campos
-      const ranking = await ActividadesExteriorService.rankingPorSubcampo(actividadId);
-      setRankingSubcampos(ranking);
+      const ranking = await SubcamposService.ranking(actividadId);
+      setPuntajePorSubcampo(new Map(ranking.map((r) => [r.subcampo_id, Number(r.puntaje_total)])));
     } catch (error) {
       console.error('Error al cargar sub campos:', error);
       toast.error('Error al cargar sub campos');
@@ -141,7 +157,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
       setShowCrearDialog(false);
       resetForm();
       cargarSubcampos();
-      onRefresh();
+      onRefresh(); // recarga actividad y configuración de sub campos
     } catch (error: any) {
       toast.error(error.message || 'Error al crear sub campo');
     } finally {
@@ -165,7 +181,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
       setShowEditarDialog(false);
       resetForm();
       cargarSubcampos();
-      onRefresh();
+      onRefresh(); // recarga actividad y configuración de sub campos
     } catch (error: any) {
       toast.error(error.message || 'Error al actualizar');
     } finally {
@@ -183,7 +199,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
       setShowEliminarDialog(false);
       setSubcampoSeleccionado(null);
       cargarSubcampos();
-      onRefresh();
+      onRefresh(); // recarga actividad y configuración de sub campos
     } catch (error: any) {
       toast.error(error.message || 'Error al eliminar');
     } finally {
@@ -252,8 +268,42 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
     );
   }
 
+  const OPCIONES_MODO: { valor: ModoSubcampos; titulo: string; detalle: string }[] = [
+    { valor: 'PATRULLAS', titulo: 'Por patrullas', detalle: 'Cada patrulla pertenece a un sub campo (campamentos)' },
+    { valor: 'JUEGOS', titulo: 'Por juegos', detalle: 'Cada juego pertenece a un sub campo; las patrullas recorren todos (juego amplio)' },
+  ];
+
   return (
     <div className="space-y-6">
+      {/* Modo de uso de los sub campos (por actividad) */}
+      <div role="radiogroup" aria-label="Cómo se usan los sub campos" className="space-y-2">
+        <p className="text-sm font-medium">¿Cómo se usan los sub campos en esta actividad?</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {OPCIONES_MODO.map((op) => {
+            const activo = modo === op.valor;
+            return (
+              <button
+                key={op.valor}
+                type="button"
+                role="radio"
+                aria-checked={activo}
+                disabled={!puedeEditar('actividades_exterior')}
+                onClick={() => !activo && onCambiarModo(op.valor)}
+                className={`text-left rounded-lg border p-3 transition-colors disabled:cursor-not-allowed ${
+                  activo ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'
+                }`}
+              >
+                <span className="flex items-center gap-2 font-medium">
+                  <span className={`h-3.5 w-3.5 rounded-full border-2 ${activo ? 'border-primary bg-primary' : 'border-muted-foreground'}`} />
+                  {op.titulo}
+                </span>
+                <span className="block text-xs text-muted-foreground mt-1 ml-5">{op.detalle}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Header con KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
@@ -291,8 +341,19 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                 <Users className="h-5 w-5 text-yellow-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{patrullasSinAsignar.length}</p>
-                <p className="text-sm text-muted-foreground">Sin Asignar</p>
+                {porJuegos ? (
+                  <>
+                    <p className="text-2xl font-bold">
+                      {[...juegosPorSubcampo.values()].reduce((n, j) => n + j.length, 0)}/{totalJuegos}
+                    </p>
+                    <p className="text-sm text-muted-foreground">Juegos asignados</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-2xl font-bold">{patrullasSinAsignar.length}</p>
+                    <p className="text-sm text-muted-foreground">Sin Asignar</p>
+                  </>
+                )}
               </div>
             </div>
           </CardContent>
@@ -306,7 +367,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
               </div>
               <div>
                 <p className="text-2xl font-bold">
-                  {subcampos.reduce((sum, sc) => sum + (sc.puntaje_total || 0), 0)}
+                  {[...puntajePorSubcampo.values()].reduce((sum, n) => sum + n, 0)}
                 </p>
                 <p className="text-sm text-muted-foreground">Puntos Total</p>
               </div>
@@ -324,10 +385,12 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
               Sub Campos
             </CardTitle>
             <CardDescription>
-              División permanente de patrullas para toda la actividad
+              {porJuegos
+                ? 'Cada juego pertenece a un sub campo; las patrullas recorren todos. Asigna los juegos en la pestaña Programa.'
+                : 'División permanente de patrullas para toda la actividad'}
             </CardDescription>
           </div>
-          {puedeCrear('actividades_exterior') && patrullas.length > 0 && (
+          {puedeCrear('actividades_exterior') && (porJuegos || patrullas.length > 0) && (
             <Button onClick={abrirCrearDialog}>
               <Plus className="h-4 w-4 mr-2" />
               Nuevo Sub Campo
@@ -335,7 +398,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
           )}
         </CardHeader>
         <CardContent>
-          {patrullas.length === 0 ? (
+          {!porJuegos && patrullas.length === 0 ? (
             <div className="text-center py-12">
               <Users className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-semibold mb-2">Sin patrullas aún</h3>
@@ -348,7 +411,9 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
               <Flag className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-semibold mb-2">Sin Sub Campos</h3>
               <p className="text-muted-foreground mb-4">
-                Divide las {patrullas.length} patrullas en sub campos para competencias separadas
+                {porJuegos
+                  ? 'Crea los sub campos (p. ej. Júpiter, Marte) y luego asigna cada juego desde la pestaña Programa'
+                  : `Divide las ${patrullas.length} patrullas en sub campos para competencias separadas`}
               </p>
               {puedeCrear('actividades_exterior') && (
                 <Button onClick={abrirCrearDialog}>
@@ -387,7 +452,16 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                               )}
                             </div>
                             <div className="flex flex-wrap gap-2 mt-2">
-                              {subcampo.patrullas?.map(p => (
+                              {porJuegos && (
+                                (juegosPorSubcampo.get(subcampo.id) ?? []).length > 0
+                                  ? (juegosPorSubcampo.get(subcampo.id) ?? []).map((juego, i) => (
+                                      <Badge key={`${juego}-${i}`} variant="secondary" className="text-xs">
+                                        🎯 {juego}
+                                      </Badge>
+                                    ))
+                                  : <span className="text-sm text-muted-foreground">Sin juegos asignados (asígnalos en Programa)</span>
+                              )}
+                              {!porJuegos && subcampo.patrullas?.map(p => (
                                 <Badge 
                                   key={p.id} 
                                   variant="secondary"
@@ -401,7 +475,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                                   {p.icono} {p.nombre}
                                 </Badge>
                               ))}
-                              {(!subcampo.patrullas || subcampo.patrullas.length === 0) && (
+                              {!porJuegos && (!subcampo.patrullas || subcampo.patrullas.length === 0) && (
                                 <span className="text-sm text-muted-foreground">
                                   Sin patrullas asignadas
                                 </span>
@@ -414,7 +488,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                           {/* Puntaje */}
                           <div className="text-right">
                             <p className="text-2xl font-bold text-primary">
-                              {subcampo.puntaje_total || 0}
+                              {puntajePorSubcampo.get(subcampo.id) ?? 0}
                             </p>
                             <p className="text-xs text-muted-foreground">puntos</p>
                           </div>
@@ -529,7 +603,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
               </div>
             </div>
             
-            <div>
+            {!porJuegos && (<div>
               <Label>Patrullas Asignadas</Label>
               <div className="border rounded-lg p-3 max-h-48 overflow-y-auto space-y-2 mt-2">
                 {patrullas.length === 0 ? (
@@ -568,7 +642,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                   {patrullasSeleccionadas.length} patrulla(s) seleccionada(s)
                 </p>
               )}
-            </div>
+            </div>)}
           </div>
           
           <DialogFooter>
@@ -639,7 +713,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
               </div>
             </div>
             
-            <div>
+            {!porJuegos && (<div>
               <Label>Patrullas Asignadas</Label>
               <div className="border rounded-lg p-3 max-h-48 overflow-y-auto space-y-2 mt-2">
                 {patrullas.map((patrulla) => {
@@ -667,7 +741,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </div>)}
           </div>
           
           <DialogFooter>

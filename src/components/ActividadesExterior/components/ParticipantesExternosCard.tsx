@@ -58,7 +58,7 @@ import {
 } from '@/services/participantesExternosService';
 import ParticipanteExternoDialog from '../dialogs/ParticipanteExternoDialog';
 import PatrullaExternaDialog from '../dialogs/PatrullaExternaDialog';
-import { MenuMoverAPatrulla } from './MenuMoverAPatrulla';
+import { MenuAsignar } from './MenuAsignar';
 import PagosPatrullaDialog from '../dialogs/PagosPatrullaDialog';
 import RegistrarPagoDialog from '../dialogs/RegistrarPagoDialog';
 
@@ -176,7 +176,7 @@ function FilaIntegrante({ p, numero, puedeGestionar, destinos, onEditar, onElimi
         <td className="py-2 px-2">
           <div className="flex justify-end gap-1">
             {/* Alternativa sin arrastre (accesible y cómoda en pantallas táctiles) */}
-            <MenuMoverAPatrulla
+            <MenuAsignar
               destinos={destinos.map((d) => ({ id: d.id, etiqueta: `${d.nombre} · ${grupoDePatrulla(d)}` }))}
               actualId={p.patrulla_actividad_id}
               onMover={(destino) => onMover(p, destino)}

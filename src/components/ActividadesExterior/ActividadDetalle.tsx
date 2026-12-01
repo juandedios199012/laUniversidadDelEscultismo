@@ -10,6 +10,7 @@ import {
   MapPin,
   Users,
   Tent,
+  Flag,
   FileText,
   ClipboardList,
   Award,
@@ -81,7 +82,9 @@ import InventarioTab from './components/InventarioTab';
 import ReportesTab from './components/ReportesTab';
 import ParticipantesExternosCard from './components/ParticipantesExternosCard';
 import { useParticipantesExternos } from './hooks/useParticipantesExternos';
-import { MenuMoverAPatrulla } from './components/MenuMoverAPatrulla';
+import { useConfigSubcampos } from './hooks/useConfigSubcampos';
+import RankingSubcampos from './components/RankingSubcampos';
+import { MenuAsignar } from './components/MenuAsignar';
 import { moverDePatrulla, totalesPagosExternos } from '@/services/participantesExternosService';
 
 interface ActividadDetalleProps {
@@ -101,6 +104,12 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   // Participantes externos: una sola carga, compartida por el encabezado y su pestaña
   const externos = useParticipantesExternos(actividadId, tienePermisoAireLibre('tab_participantes'));
   const totalExternos = externos.listado.participantes.length;
+
+  // Sub campos: modo (por patrullas / por juegos) y sub campo de cada juego
+  const configSubcampos = useConfigSubcampos(
+    actividadId,
+    tienePermisoAireLibre('tab_programa') || tienePermisoAireLibre('tab_subcampos') || tienePermisoAireLibre('tab_puntajes'),
+  );
   const [subTabParticipantes, setSubTabParticipantes] = useState<'scouts' | 'externos'>('scouts');
   const subTabElegidoPorUsuario = useRef(false);
   
@@ -450,6 +459,23 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
 
   const rankingSorted = Object.entries(rankingAgrupado)
     .sort(([, a], [, b]) => b.total - a.total);
+
+  // Juegos asignados a cada sub campo (modo por juegos)
+  const juegosPorSubcampo = new Map<string, string[]>();
+  let totalJuegos = 0;
+  actividad.programas.forEach((pr) =>
+    pr.bloques.forEach((b) => {
+      totalJuegos += 1;
+      const sc = b.id ? configSubcampos.subcampoDeJuego.get(b.id) : undefined;
+      if (sc) juegosPorSubcampo.set(sc, [...(juegosPorSubcampo.get(sc) ?? []), b.nombre]);
+    }),
+  );
+  const subcamposComoDestino = configSubcampos.subcampos.map((sc) => ({
+    id: sc.id,
+    etiqueta: `${sc.icono ?? '🚩'} ${sc.nombre}`,
+  }));
+  const asignarSubcampoAJuego =
+    configSubcampos.modo === 'JUEGOS' && configSubcampos.subcampos.length > 0 && puedeEditar('actividades_exterior');
 
   // Patrullas DEL GRUPO = las de la actividad que no son externas (sin mezclar orígenes)
   const idsPatrullasExternas = new Set(externos.listado.patrullas.map((pa) => pa.id));
@@ -975,6 +1001,38 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                                               <Badge variant="outline" className="text-xs bg-purple-50 text-purple-700 border-purple-200">
                                                 🧰 Materiales
                                               </Badge>
+                                              {/* Modo por juegos: a qué sub campo pertenece este juego (un clic) */}
+                                              {configSubcampos.modo === 'JUEGOS' && bloque.id && (() => {
+                                                const scId = configSubcampos.subcampoDeJuego.get(bloque.id) ?? null;
+                                                const sc = configSubcampos.subcampos.find((x) => x.id === scId);
+                                                const etiqueta = sc ? `${sc.icono ?? '🚩'} ${sc.nombre}` : '🚩 Sin sub campo';
+                                                return asignarSubcampoAJuego ? (
+                                                  // stopPropagation: no abrir/cerrar el juego al usar el menú
+                                                  <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                                                    <MenuAsignar
+                                                      titulo="Sub campo del juego"
+                                                      textoNinguno="Sin sub campo"
+                                                      textoVacio="No hay otros sub campos."
+                                                      icono={Flag}
+                                                      destinos={subcamposComoDestino}
+                                                      actualId={scId}
+                                                      onMover={(destino) => configSubcampos.asignarJuego(bloque.id!, bloque.nombre, destino)}
+                                                      trigger={
+                                                        <button
+                                                          type="button"
+                                                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs hover:bg-muted ${sc ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-amber-300 text-amber-700'}`}
+                                                          aria-label={`Sub campo de ${bloque.nombre}: cambiar`}
+                                                        >
+                                                          {etiqueta}
+                                                          <ChevronDown className="h-3 w-3" />
+                                                        </button>
+                                                      }
+                                                    />
+                                                  </span>
+                                                ) : (
+                                                  <Badge variant="outline" className="text-xs">{etiqueta}</Badge>
+                                                );
+                                              })()}
                                             </div>
                                           </div>
                                         </div>
@@ -1118,7 +1176,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                           <td className="py-3 px-2">
                             {tienePermisoAireLibre('inscribir_participantes') ? (
                               // Un clic sobre la patrulla actual para cambiarla
-                              <MenuMoverAPatrulla
+                              <MenuAsignar
                                 destinos={patrullasDelGrupo}
                                 actualId={p.patrulla_actividad_id ?? null}
                                 onMover={(destino) => moverScout(p, destino)}
@@ -1281,7 +1339,14 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           <SubCamposTab
             actividadId={actividad.id}
             patrullas={actividad.patrullas_actividad || []}
-            onRefresh={cargarActividad}
+            onRefresh={() => {
+              cargarActividad();
+              configSubcampos.recargar(); // nuevos sub campos disponibles en Programa
+            }}
+            modo={configSubcampos.modo}
+            onCambiarModo={configSubcampos.cambiarModo}
+            juegosPorSubcampo={juegosPorSubcampo}
+            totalJuegos={totalJuegos}
           />
         </TabsContent>
 
@@ -1586,6 +1651,15 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
 
         {/* Tab Puntajes */}
         <TabsContent value="puntajes">
+          {configSubcampos.subcampos.length > 0 && (
+            <div className="mb-6">
+              <RankingSubcampos
+                actividadId={actividad.id}
+                modo={configSubcampos.modo}
+                version={[actividad.puntajes.length, configSubcampos.subcampoDeJuego]}
+              />
+            </div>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
               <CardHeader>
