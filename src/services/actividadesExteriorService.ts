@@ -283,6 +283,9 @@ export interface StaffActividad {
   rol: string;
   responsabilidades?: string;
   confirmado: boolean;
+  /** Solo staff externo: grupo scout de origen (migración 190). */
+  grupo_scout_id?: string | null;
+  grupo_scout_nombre?: string | null;
 }
 
 export interface ItemPresupuestoActividad {
@@ -1700,6 +1703,35 @@ export class ActividadesExteriorService {
     if (!data?.success) throw new Error(data?.error || 'Error al agregar staff');
 
     return { staff_id: data.id };
+  }
+
+  /**
+   * Agrega STAFF EXTERNO (p. ej. jefe de juego de otro grupo): crea la persona
+   * (o la reutiliza si su documento ya existe) y la suma al staff.
+   * Si un dato es inválido, el error trae `campo` para mostrarlo junto a él.
+   */
+  static async agregarStaffExterno(
+    actividadId: string,
+    datos: {
+      nombres: string;
+      apellidos: string;
+      celular: string;
+      numero_documento?: string;
+      correo?: string;
+      grupo_scout_id: string;
+      rol: string;
+      responsabilidades?: string;
+    }
+  ): Promise<{ staff_id: string; reutilizada: boolean }> {
+    const { data, error } = await supabase.rpc('api_agregar_staff_externo', {
+      p_actividad_id: actividadId,
+      p_datos: datos,
+    });
+    if (error) throw new Error('No se pudo agregar el staff externo');
+    if (!data?.success) {
+      throw Object.assign(new Error(data?.error || 'No se pudo agregar el staff externo'), { campo: data?.campo as string | undefined });
+    }
+    return { staff_id: data.staff_id, reutilizada: !!data.reutilizada };
   }
 
   /**

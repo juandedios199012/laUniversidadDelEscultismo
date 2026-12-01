@@ -460,20 +460,44 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const rankingSorted = Object.entries(rankingAgrupado)
     .sort(([, a], [, b]) => b.total - a.total);
 
-  // Juegos asignados a cada sub campo (modo por juegos)
-  const juegosPorSubcampo = new Map<string, string[]>();
+  // Staff por persona (nombre + grupo) para mostrar jefes de juego
+  const staffPorPersona = new Map(actividad.staff.map((st) => [st.persona_id, st]));
+  const nombreJefe = (personaId?: string | null) => {
+    const st = personaId ? staffPorPersona.get(personaId) : undefined;
+    return st ? `${st.nombre}${st.grupo_scout_nombre ? ` (${st.grupo_scout_nombre})` : ''}` : null;
+  };
+
+  // Juegos asignados a cada sub campo, con su jefe (modo por juegos)
+  const juegosPorSubcampo = new Map<string, { nombre: string; jefe: string | null }[]>();
   let totalJuegos = 0;
   actividad.programas.forEach((pr) =>
     pr.bloques.forEach((b) => {
       totalJuegos += 1;
       const sc = b.id ? configSubcampos.subcampoDeJuego.get(b.id) : undefined;
-      if (sc) juegosPorSubcampo.set(sc, [...(juegosPorSubcampo.get(sc) ?? []), b.nombre]);
+      if (sc) {
+        juegosPorSubcampo.set(sc, [
+          ...(juegosPorSubcampo.get(sc) ?? []),
+          { nombre: b.nombre, jefe: nombreJefe(b.responsable_id) },
+        ]);
+      }
     }),
   );
   const subcamposComoDestino = configSubcampos.subcampos.map((sc) => ({
     id: sc.id,
     etiqueta: `${sc.icono ?? '🚩'} ${sc.nombre}`,
   }));
+  /** persona → juego (con sub campo) que dirige, sin contar el programa indicado. */
+  const jefeDeJuegoFuera = (programaId?: string) => {
+    const mapa = new Map<string, string>();
+    actividad.programas.forEach((pr) => {
+      if (pr.id === programaId) return;
+      pr.bloques.forEach((b) => {
+        if (b.id && b.responsable_id && configSubcampos.subcampoDeJuego.has(b.id)) mapa.set(b.responsable_id, b.nombre);
+      });
+    });
+    return mapa;
+  };
+
   const asignarSubcampoAJuego =
     configSubcampos.modo === 'JUEGOS' && configSubcampos.subcampos.length > 0 && puedeEditar('actividades_exterior');
 
@@ -737,8 +761,16 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                             <User className="h-5 w-5 text-primary" />
                           </div>
                           <div>
-                            <p className="font-medium">{s.nombre}</p>
-                            <p className="text-sm text-muted-foreground">{s.rol}</p>
+                            <p className="font-medium">
+                              {s.nombre}
+                              {s.grupo_scout_nombre && (
+                                <Badge variant="outline" className="ml-2 text-xs align-middle">Externo</Badge>
+                              )}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {s.rol}
+                              {s.grupo_scout_nombre && ` · ${s.grupo_scout_nombre}`}
+                            </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1001,6 +1033,10 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                                               <Badge variant="outline" className="text-xs bg-purple-50 text-purple-700 border-purple-200">
                                                 🧰 Materiales
                                               </Badge>
+                                              {/* Jefe del juego (staff del grupo o externo) */}
+                                              {nombreJefe(bloque.responsable_id) && (
+                                                <Badge variant="outline" className="text-xs">👤 {nombreJefe(bloque.responsable_id)}</Badge>
+                                              )}
                                               {/* Modo por juegos: a qué sub campo pertenece este juego (un clic) */}
                                               {configSubcampos.modo === 'JUEGOS' && bloque.id && (() => {
                                                 const scId = configSubcampos.subcampoDeJuego.get(bloque.id) ?? null;
@@ -1347,6 +1383,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
             onCambiarModo={configSubcampos.cambiarModo}
             juegosPorSubcampo={juegosPorSubcampo}
             totalJuegos={totalJuegos}
+            staff={actividad.staff}
           />
         </TabsContent>
 
@@ -1798,6 +1835,8 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
         fechaFin={actividad.fecha_fin}
         onSuccess={cargarActividad}
         programaEditar={programaEditar}
+        staff={actividad.staff}
+        jefeDeJuego={jefeDeJuegoFuera(programaEditar?.id)}
       />
 
       <InscribirParticipantesDialog

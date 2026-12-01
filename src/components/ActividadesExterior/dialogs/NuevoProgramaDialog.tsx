@@ -59,7 +59,7 @@ import {
   ActividadesExteriorService,
   ProgramaActividad,
   TipoProgramaExterior,
-  DirigentDisponible,
+  type StaffActividad,
 } from '@/services/actividadesExteriorService';
 import { toast } from 'sonner';
 import { usePasteRows } from '@/hooks/usePasteRows';
@@ -103,6 +103,10 @@ interface NuevoProgramaDialogProps {
   onSuccess: () => void;
   // Props opcionales para modo edición
   programaEditar?: ProgramaActividad | null;
+  /** Staff de la actividad (del grupo y externos): opciones de "Responsable". */
+  staff?: StaffActividad[];
+  /** persona → juego que ya dirige en OTRO programa (un jefe, un juego). */
+  jefeDeJuego?: Map<string, string>;
 }
 
 // Mapeo de tipos de la BD a los del formulario
@@ -131,10 +135,17 @@ const NuevoProgramaDialog: React.FC<NuevoProgramaDialogProps> = ({
   fechaFin,
   onSuccess,
   programaEditar,
+  staff,
+  jefeDeJuego,
 }) => {
   const [paso, setPaso] = useState(1);
   const [guardando, setGuardando] = useState(false);
-  const [dirigentes, setDirigentes] = useState<DirigentDisponible[]>([]);
+  // Responsables posibles = staff de la actividad (incluye staff externo)
+  const responsables = (staff ?? []).map((s) => ({
+    id: s.persona_id,
+    nombre: s.nombre,
+    detalle: s.grupo_scout_nombre ?? null,
+  }));
   const [bloques, setBloques] = useState<BloqueFormData[]>([]);
   const [erroresBloques, setErroresBloques] = useState<string | null>(null);
 
@@ -162,14 +173,6 @@ const NuevoProgramaDialog: React.FC<NuevoProgramaDialogProps> = ({
   });
 
   const tipoPrograma = watch('tipo');
-
-  // Dirigentes disponibles para asignar como responsable de un bloque
-  useEffect(() => {
-    if (!open) return;
-    ActividadesExteriorService.listarDirigentesDisponibles(actividadId)
-      .then(setDirigentes)
-      .catch((err) => console.error('Error cargando dirigentes:', err));
-  }, [open, actividadId]);
 
   // Cargar datos cuando es modo edición
   useEffect(() => {
@@ -258,7 +261,7 @@ const NuevoProgramaDialog: React.FC<NuevoProgramaDialogProps> = ({
       materiales_necesarios: b.materiales_necesarios,
       observaciones: b.observaciones,
       objetivo_ids: resolverMultiplesContraCatalogo(b.objetivos_texto, objetivos, (o) => o.titulo),
-      responsable_id: resolverUnoContraCatalogo(b.responsable_nombre, dirigentes, (d) => d.nombre) || '',
+      responsable_id: resolverUnoContraCatalogo(b.responsable_nombre, responsables, (d) => d.nombre) || '',
     }));
 
     setBloques(prev => {
@@ -662,14 +665,20 @@ const NuevoProgramaDialog: React.FC<NuevoProgramaDialogProps> = ({
                                 onValueChange={(v) => actualizarBloqueLocal(index, { responsable_id: v })}
                               >
                                 <SelectTrigger>
-                                  <SelectValue placeholder="Selecciona un dirigente" />
+                                  <SelectValue placeholder={responsables.length ? 'Selecciona del staff' : 'Sin staff: agrégalo en Resumen'} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {dirigentes.map((d) => (
-                                    <SelectItem key={d.id} value={d.id}>
-                                      {d.nombre}
-                                    </SelectItem>
-                                  ))}
+                                  {responsables.map((d) => {
+                                    // Un jefe dirige un solo juego: se avisa si ya dirige otro
+                                    const otroJuego = jefeDeJuego?.get(d.id);
+                                    return (
+                                      <SelectItem key={d.id} value={d.id}>
+                                        {d.nombre}
+                                        {d.detalle && <span className="text-muted-foreground"> · {d.detalle}</span>}
+                                        {otroJuego && <span className="text-amber-600"> (ya es jefe de {otroJuego})</span>}
+                                      </SelectItem>
+                                    );
+                                  })}
                                 </SelectContent>
                               </Select>
                             </div>

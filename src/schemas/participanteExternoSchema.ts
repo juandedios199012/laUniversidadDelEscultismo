@@ -165,4 +165,32 @@ export const grupoScoutExternoSchema = z.object({
 });
 
 export type GrupoScoutExternoInput = z.input<typeof grupoScoutExternoSchema>;
+
+// ============================================================================
+// STAFF EXTERNO (p. ej. jefe de juego de otro grupo). Reutiliza las mismas
+// reglas de nombres y teléfono (DRY). Sincronizado con api_agregar_staff_externo.
+// ============================================================================
+export const staffExternoSchema = z.object({
+  nombres: nombreSchema('Nombres'),
+  apellidos: nombreSchema('Apellidos'),
+  celular: z
+    .string()
+    .transform(normalizarTelefono)
+    .pipe(z.string().min(1, 'Ingresa el celular').regex(TELEFONO_REGEX, 'Celular inválido (7 a 15 dígitos)')),
+  // Opcional: vacío → undefined
+  numero_documento: z
+    .string()
+    .transform((v) => v.replace(/\s/g, ''))
+    .refine((v) => v === '' || /^\d{8,12}$/.test(v), 'El documento debe tener de 8 a 12 dígitos')
+    .transform((v) => v || undefined),
+  correo: z
+    .string()
+    .transform((v) => v.trim().toLowerCase())
+    .refine((v) => v === '' || z.string().email().safeParse(v).success, 'Correo inválido')
+    .transform((v) => v || undefined),
+  grupo_scout_id: z.string().min(1, 'Selecciona un Grupo Scout'),
+});
+
+export type StaffExternoInput = z.input<typeof staffExternoSchema>;
+export type StaffExternoData = z.output<typeof staffExternoSchema>;
 export type GrupoScoutExternoData = z.output<typeof grupoScoutExternoSchema>;

@@ -1,6 +1,8 @@
 /**
  * Dialog para agregar Staff a la actividad
- * UX: Formulario simple con búsqueda de dirigentes
+ * UX: búsqueda de dirigentes/scouts del grupo, o registro de STAFF EXTERNO
+ * (personas de otros grupos, p. ej. jefes de juego). Ambos terminan en el
+ * mismo paso de rol y responsabilidades.
  */
 
 import React, { useState, useEffect } from 'react';
@@ -32,6 +34,9 @@ import {
   RolStaff,
 } from '@/services/actividadesExteriorService';
 import { toast } from 'sonner';
+import { UserPlus } from 'lucide-react';
+import { StaffExternoForm } from '../components/StaffExternoForm';
+import type { StaffExternoData, StaffExternoInput } from '@/schemas/participanteExternoSchema';
 
 interface AgregarStaffDialogProps {
   open: boolean;
@@ -46,7 +51,10 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
   actividadId,
   onSuccess,
 }) => {
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 'externo' | 2>(1);
+  // Staff externo: datos validados, lo escrito (para volver a editar) y error del servidor
+  const [externo, setExterno] = useState<{ datos: StaffExternoData; entrada: StaffExternoInput } | null>(null);
+  const [errorExterno, setErrorExterno] = useState<{ campo: string; mensaje: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [busqueda, setBusqueda] = useState('');
@@ -81,6 +89,8 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
 
   const resetForm = () => {
     setStep(1);
+    setExterno(null);
+    setErrorExterno(null);
     setBusqueda('');
     setPersonaSeleccionada(null);
     setRol('');
@@ -117,7 +127,22 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
   );
 
   const handleSelectPersona = (persona: DirigentDisponible) => {
+    setExterno(null);
     setPersonaSeleccionada(persona);
+    setStep(2);
+  };
+
+  const handleContinuarExterno = (datos: StaffExternoData, entrada: StaffExternoInput, grupo: string) => {
+    setExterno({ datos, entrada });
+    setErrorExterno(null);
+    // Persona "provisoria" para mostrar en el paso de rol (aún no existe en la BD)
+    setPersonaSeleccionada({
+      id: '',
+      nombre: `${datos.nombres} ${datos.apellidos}`,
+      es_dirigente: false,
+      cargo: grupo ? `Externo · ${grupo}` : 'Externo',
+      ya_asignado: false,
+    });
     setStep(2);
   };
 
@@ -130,17 +155,32 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
 
     try {
       setGuardando(true);
-      await ActividadesExteriorService.agregarStaff(actividadId, {
-        persona_id: personaSeleccionada.id,
-        rol,
-        responsabilidades: responsabilidades || undefined,
-      });
-      
-      toast.success(`${personaSeleccionada.nombre} agregado al staff`);
+      if (externo) {
+        const { reutilizada } = await ActividadesExteriorService.agregarStaffExterno(actividadId, {
+          ...externo.datos,
+          rol,
+          responsabilidades: responsabilidades || undefined,
+        });
+        toast.success(
+          `${personaSeleccionada.nombre} agregado al staff${reutilizada ? ' (ya estaba registrado: se reutilizó)' : ''}`,
+        );
+      } else {
+        await ActividadesExteriorService.agregarStaff(actividadId, {
+          persona_id: personaSeleccionada.id,
+          rol,
+          responsabilidades: responsabilidades || undefined,
+        });
+        toast.success(`${personaSeleccionada.nombre} agregado al staff`);
+      }
       onSuccess();
       onOpenChange(false);
     } catch (error: any) {
-      console.error('Error agregando staff:', error);
+      // Error en un dato del externo: volver a su formulario y marcar el campo
+      if (externo && error?.campo && error.campo !== 'rol') {
+        setErrorExterno({ campo: error.campo, mensaje: error.message });
+        setStep('externo');
+        return;
+      }
       toast.error(error.message || 'Error al agregar staff');
     } finally {
       setGuardando(false);
@@ -153,12 +193,14 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <User className="h-5 w-5" />
-            {step === 1 ? 'Seleccionar Persona' : 'Asignar Rol'}
+            {step === 1 ? 'Seleccionar Persona' : step === 'externo' ? 'Staff externo' : 'Asignar Rol'}
           </DialogTitle>
           <DialogDescription>
-            {step === 1 
+            {step === 1
               ? 'Busca y selecciona un dirigente para agregar al staff'
-              : `Asigna rol y responsabilidades a ${personaSeleccionada?.nombre}`
+              : step === 'externo'
+                ? 'Registra a una persona de otro grupo'
+                : `Asigna rol y responsabilidades a ${personaSeleccionada?.nombre}`
             }
           </DialogDescription>
         </DialogHeader>
@@ -166,13 +208,13 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
         {/* Step indicator */}
         <div className="flex items-center gap-2 mb-4">
           <div className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-medium ${
-            step >= 1 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+            'bg-primary text-primary-foreground'
           }`}>
             1
           </div>
-          <div className={`flex-1 h-1 rounded ${step >= 2 ? 'bg-primary' : 'bg-muted'}`} />
+          <div className={`flex-1 h-1 rounded ${step === 2 ? 'bg-primary' : 'bg-muted'}`} />
           <div className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-medium ${
-            step >= 2 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+            step === 2 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
           }`}>
             2
           </div>
@@ -227,7 +269,20 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
                 </div>
               )}
             </ScrollArea>
+            <Button type="button" variant="outline" className="w-full" onClick={() => setStep('externo')}>
+              <UserPlus className="h-4 w-4 mr-2" />
+              ¿No está en la lista? Registrar staff externo
+            </Button>
           </div>
+        )}
+
+        {step === 'externo' && (
+          <StaffExternoForm
+            valoresIniciales={externo?.entrada}
+            errorServidor={errorExterno}
+            onVolver={() => setStep(1)}
+            onContinuar={handleContinuarExterno}
+          />
         )}
 
         {step === 2 && personaSeleccionada && (
@@ -246,7 +301,7 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
               <Button 
                 variant="ghost" 
                 size="sm"
-                onClick={() => setStep(1)}
+                onClick={() => setStep(externo ? 'externo' : 1)}
               >
                 Cambiar
               </Button>
@@ -309,7 +364,7 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
 
         <DialogFooter className="gap-2">
           {step === 2 && (
-            <Button variant="outline" onClick={() => setStep(1)}>
+            <Button variant="outline" onClick={() => setStep(externo ? 'externo' : 1)}>
               Atrás
             </Button>
           )}

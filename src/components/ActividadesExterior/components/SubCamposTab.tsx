@@ -55,7 +55,11 @@ import {
   SubCampo,
   NuevoSubCampo,
   PatrullaActividad,
+  type StaffActividad,
 } from '@/services/actividadesExteriorService';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+const SIN_RESPONSABLE = '__sin_responsable__';
 import { toast } from 'sonner';
 import { usePermissions } from '@/contexts/PermissionsContext';
 
@@ -80,9 +84,11 @@ interface SubCamposTabProps {
   onRefresh: () => void;
   modo: ModoSubcampos;
   onCambiarModo: (modo: ModoSubcampos) => void;
-  /** Nombres de los juegos asignados a cada sub campo (modo por juegos). */
-  juegosPorSubcampo: Map<string, string[]>;
+  /** Juegos asignados a cada sub campo, con su jefe (modo por juegos). */
+  juegosPorSubcampo: Map<string, { nombre: string; jefe: string | null }[]>;
   totalJuegos: number;
+  /** Staff de la actividad (grupo + externos): opciones de "Jefe responsable". */
+  staff: StaffActividad[];
 }
 
 const SubCamposTab: React.FC<SubCamposTabProps> = ({
@@ -93,6 +99,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
   onCambiarModo,
   juegosPorSubcampo,
   totalJuegos,
+  staff,
 }) => {
   const porJuegos = modo === 'JUEGOS';
   const { puedeCrear, puedeEditar, puedeEliminar } = usePermissions();
@@ -216,6 +223,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
     setSubcampoSeleccionado(subcampo);
     setFormData({
       nombre: subcampo.nombre,
+      responsable_id: subcampo.responsable_id,
       color: subcampo.color || '#3B82F6',
       icono: subcampo.icono || '🚩',
       patrullas_ids: subcampo.patrullas?.map(p => p.id) || [],
@@ -267,6 +275,32 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
       </Card>
     );
   }
+
+  const campoResponsable = (
+    <div>
+      <Label>Jefe responsable</Label>
+      <Select
+        value={formData.responsable_id || SIN_RESPONSABLE}
+        onValueChange={(v) => setFormData({ ...formData, responsable_id: v === SIN_RESPONSABLE ? undefined : v })}
+      >
+        <SelectTrigger className="mt-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={SIN_RESPONSABLE}>Sin responsable</SelectItem>
+          {staff.map((st) => (
+            <SelectItem key={st.persona_id} value={st.persona_id}>
+              {st.nombre}
+              {st.grupo_scout_nombre && <span className="text-muted-foreground"> · {st.grupo_scout_nombre}</span>}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {staff.length === 0 && (
+        <p className="text-xs text-muted-foreground mt-1">Agrega personas al Staff (pestaña Resumen) para elegir un responsable.</p>
+      )}
+    </div>
+  );
 
   const OPCIONES_MODO: { valor: ModoSubcampos; titulo: string; detalle: string }[] = [
     { valor: 'PATRULLAS', titulo: 'Por patrullas', detalle: 'Cada patrulla pertenece a un sub campo (campamentos)' },
@@ -455,8 +489,9 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                               {porJuegos && (
                                 (juegosPorSubcampo.get(subcampo.id) ?? []).length > 0
                                   ? (juegosPorSubcampo.get(subcampo.id) ?? []).map((juego, i) => (
-                                      <Badge key={`${juego}-${i}`} variant="secondary" className="text-xs">
-                                        🎯 {juego}
+                                      <Badge key={`${juego.nombre}-${i}`} variant="secondary" className="text-xs">
+                                        🎯 {juego.nombre} ·{' '}
+                                        {juego.jefe ?? <span className="text-amber-600">⚠ sin jefe</span>}
                                       </Badge>
                                     ))
                                   : <span className="text-sm text-muted-foreground">Sin juegos asignados (asígnalos en Programa)</span>
@@ -564,6 +599,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                 placeholder="Ej: Sub Campo Norte, Campo Alpha"
               />
             </div>
+            {campoResponsable}
             
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -674,6 +710,7 @@ const SubCamposTab: React.FC<SubCamposTabProps> = ({
                 onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
               />
             </div>
+            {campoResponsable}
             
             <div className="grid grid-cols-2 gap-4">
               <div>
