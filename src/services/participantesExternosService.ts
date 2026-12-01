@@ -141,6 +141,19 @@ export const ParticipantesExternosService = {
     await llamarRpc('api_eliminar_participante_externo', { p_id: id }, 'No se pudo eliminar el participante');
   },
 
+  /**
+   * Cambia SOLO la patrulla (null = "Sin patrulla"), sin tocar sus datos.
+   * Devuelve la patrulla de origen para poder deshacer.
+   */
+  async mover(participanteId: string, patrullaId: string | null): Promise<string | null> {
+    const r = await llamarRpc<RpcResultado & { patrulla_origen?: string | null }>(
+      'api_mover_participante_externo',
+      { p_participante_id: participanteId, p_patrulla_id: patrullaId },
+      'No se pudo mover el participante',
+    );
+    return r.patrulla_origen ?? null;
+  },
+
   /** Guarda cabecera + integrantes en una sola transacción (todo o nada). */
   async guardarPatrulla(
     actividadId: string,

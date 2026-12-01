@@ -20,9 +20,9 @@ export const normalizarNombre = (valor: string): string =>
 const NOMBRE_REGEX = /^[\p{L}][\p{L}\s'.-]*$/u;
 
 const CODIGO_ASOCIADO_REGEX = /^[A-Z0-9-]{3,20}$/;
-// Nombre del contacto: como un nombre, más paréntesis, p. ej. "Rosa Pérez (mamá)".
-// Mismo juego de caracteres que chk_pext_contacto_emergencia en la BD.
-const CONTACTO_NOMBRE_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ '.()-]*$/;
+// Nombre del contacto + parentesco con ( ) - / , p. ej. "Rosa Pérez (mamá)" o "Rosa Pérez - madre/tutora".
+// Mismo juego de caracteres que chk_pext_contacto_emergencia en la BD (migración 184).
+const CONTACTO_NOMBRE_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ '.()/-]*$/;
 // Número normalizado: dígitos con '+' opcional (chk_pext_contacto_telefono).
 const TELEFONO_REGEX = /^\+?\d{7,15}$/;
 
@@ -30,7 +30,11 @@ const TELEFONO_REGEX = /^\+?\d{7,15}$/;
 export const normalizarTelefono = (valor: string): string =>
   valor.replace(/[\s().-]/g, '');
 
-const nombreSchema = (campo: string, regex: RegExp = NOMBRE_REGEX) =>
+const nombreSchema = (
+  campo: string,
+  regex: RegExp = NOMBRE_REGEX,
+  mensajeFormato = `${campo}: solo letras y espacios`,
+) =>
   z
     .string()
     .transform(normalizarNombre)
@@ -39,7 +43,7 @@ const nombreSchema = (campo: string, regex: RegExp = NOMBRE_REGEX) =>
         .string()
         .min(2, `${campo}: mínimo 2 caracteres`)
         .max(100, `${campo}: máximo 100 caracteres`)
-        .regex(regex, `${campo}: solo letras y espacios`),
+        .regex(regex, mensajeFormato),
     );
 
 export const participanteExternoSchema = z.object({
@@ -65,7 +69,11 @@ export const participanteExternoSchema = z.object({
     .refine((v) => v === '' || CODIGO_ASOCIADO_REGEX.test(v), 'Solo letras, números y guiones (3 a 20)')
     .transform((v) => v || undefined),
   // "Contacto Emergencia" = nombre del contacto + Número de Contacto.
-  contacto_emergencia: nombreSchema('Contacto de emergencia', CONTACTO_NOMBRE_REGEX),
+  contacto_emergencia: nombreSchema(
+    'Contacto de emergencia',
+    CONTACTO_NOMBRE_REGEX,
+    'Empieza con una letra; usa letras, espacios y ( ) - / .',
+  ),
   contacto_telefono: z
     .string()
     .transform(normalizarTelefono)
