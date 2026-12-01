@@ -56,7 +56,12 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
         ActividadesExteriorService.listarPatrullasActividad(actividadId),
         ActividadesExteriorService.obtenerPuntajesBloque(bloqueId),
       ]);
-      setPatrullas(patrullasData);
+      // Primero las patrullas del grupo, luego las externas agrupadas por grupo scout
+      setPatrullas(
+        [...patrullasData].sort((a, b) =>
+          (a.grupo_nombre ?? '').localeCompare(b.grupo_nombre ?? '') || a.nombre.localeCompare(b.nombre),
+        ),
+      );
 
       const mapa = new Map<string, PuntajePatrulla>();
       patrullasData.forEach((p) => {
@@ -159,7 +164,13 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                             >
                               {patrulla.icono || patrulla.nombre.charAt(0)}
                             </span>
-                            <span className="font-medium">{patrulla.nombre}</span>
+                            <span className="font-medium">
+                              {patrulla.nombre}
+                              {/* Grupo de las patrullas externas: distingue "Cóndores" de dos grupos */}
+                              {patrulla.grupo_nombre && (
+                                <span className="block text-xs font-normal text-muted-foreground">{patrulla.grupo_nombre}</span>
+                              )}
+                            </span>
                           </div>
                         </td>
                         <td className="px-4 py-2">

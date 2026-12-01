@@ -847,13 +847,6 @@ export interface DirigentDisponible {
   ya_asignado: boolean;
 }
 
-export interface RankingPatrullaActividad {
-  patrulla_id: string;
-  patrulla_nombre: string;
-  puntaje_total: number;
-  cantidad_puntajes: number;
-}
-
 export interface ResumenActividadExterior {
   actividad_id: string;
   codigo: string;
@@ -1462,7 +1455,9 @@ export class ActividadesExteriorService {
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || 'Error al obtener puntajes');
 
-    return data.data || [];
+    // Las versiones de la RPC difieren en el nombre de la lista: "puntajes"
+    // (migraciones 76 y 160) o "data" (103). Ambas traen los mismos campos usados.
+    return data.puntajes || data.data || [];
   }
 
   /**
@@ -1472,14 +1467,8 @@ export class ActividadesExteriorService {
   static async obtenerPuntajesBloqueMapa(
     bloqueId: string
   ): Promise<Record<string, number>> {
-    const { data, error } = await supabase.rpc('api_obtener_puntajes_bloque', {
-      p_bloque_id: bloqueId,
-    });
-
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al obtener puntajes');
-
-    const puntajes: Array<{ patrulla_actividad_id?: string; puntaje?: number }> = data.data || [];
+    // Reutiliza la lectura de obtenerPuntajesBloque (una sola fuente: DRY)
+    const puntajes = await ActividadesExteriorService.obtenerPuntajesBloque(bloqueId);
     const resultado: Record<string, number> = {};
     for (const p of puntajes) {
       if (p.patrulla_actividad_id) {
@@ -1487,20 +1476,6 @@ export class ActividadesExteriorService {
       }
     }
     return resultado;
-  }
-
-  /**
-   * Obtiene ranking de patrullas
-   */
-  static async obtenerRanking(actividadId: string): Promise<RankingPatrullaActividad[]> {
-    const { data, error } = await supabase.rpc('api_ranking_patrullas_actividad', {
-      p_actividad_id: actividadId,
-    });
-
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al obtener ranking');
-
-    return data.data;
   }
 
   /**
@@ -3094,7 +3069,8 @@ export class ActividadesExteriorService {
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || 'Error al listar patrullas');
 
-    return data.patrullas || [];
+    // La RPC devuelve la lista en "data" (todas sus versiones, desde la migración 73)
+    return data.data || [];
   }
 
   /**
