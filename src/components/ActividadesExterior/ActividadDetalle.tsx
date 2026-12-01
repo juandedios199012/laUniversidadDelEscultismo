@@ -84,6 +84,7 @@ import ParticipantesExternosCard from './components/ParticipantesExternosCard';
 import { useParticipantesExternos } from './hooks/useParticipantesExternos';
 import { useConfigSubcampos } from './hooks/useConfigSubcampos';
 import RankingSubcampos from './components/RankingSubcampos';
+import { ConfigPuntaje } from './components/ConfigPuntaje';
 import { MenuAsignar } from './components/MenuAsignar';
 import { moverDePatrulla, totalesPagosExternos } from '@/services/participantesExternosService';
 
@@ -1688,12 +1689,26 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
 
         {/* Tab Puntajes */}
         <TabsContent value="puntajes">
+          {/* Forma de puntuar los juegos de esta actividad */}
+          <div className="mb-6">
+            <ConfigPuntaje
+              modo={configSubcampos.modoPuntaje}
+              puntosPorPuesto={configSubcampos.puntosPorPuesto}
+              puedeEditar={puedeEditar('actividades_exterior')}
+              onGuardar={async (modo, puntos) => {
+                const ok = await configSubcampos.configurarPuntaje(modo, puntos);
+                if (ok) cargarActividad(); // los resultados se recalculan en la BD
+                return ok;
+              }}
+            />
+          </div>
           {configSubcampos.subcampos.length > 0 && (
             <div className="mb-6">
               <RankingSubcampos
                 actividadId={actividad.id}
                 modo={configSubcampos.modo}
-                version={[actividad.puntajes.length, configSubcampos.subcampoDeJuego]}
+                puntajes={actividad.puntajes}
+                asignaciones={configSubcampos.subcampoDeJuego}
               />
             </div>
           )}
@@ -1863,6 +1878,8 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           bloqueId={bloqueParaPuntaje.id}
           bloqueNombre={bloqueParaPuntaje.nombre}
           onSuccess={cargarActividad}
+          modoPuntaje={configSubcampos.modoPuntaje}
+          puntosPorPuesto={configSubcampos.puntosPorPuesto}
         />
       )}
 

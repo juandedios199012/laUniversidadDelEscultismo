@@ -1417,6 +1417,24 @@ export class ActividadesExteriorService {
   }
 
   /**
+   * Forma de puntuar "por puesto": registra los puestos de un juego. Los puntos
+   * los calcula la BD con la configuración de la actividad. Reemplaza el
+   * resultado completo del juego y valida que no haya huecos (1° y 3° sin 2°).
+   */
+  static async registrarPuestosBloque(
+    bloqueId: string,
+    puestos: Array<{ patrulla_actividad_id: string; puesto: number; observaciones?: string }>
+  ): Promise<{ registrados: number }> {
+    const { data, error } = await supabase.rpc('api_registrar_puestos_bloque', {
+      p_bloque_id: bloqueId,
+      p_puestos: puestos,
+    });
+    if (error) throw new Error('No se pudieron guardar los puestos');
+    if (!data?.success) throw new Error(data?.error || 'No se pudieron guardar los puestos');
+    return { registrados: data.registrados ?? 0 };
+  }
+
+  /**
    * Registra el puntaje de todas las patrullas para UN bloque en una sola
    * llamada (mismo patrón que ProgramaSemanalService.registrarPuntajesMasivo).
    */
@@ -1447,6 +1465,8 @@ export class ActividadesExteriorService {
     color_patrulla?: string;
     puntaje: number;
     observaciones?: string;
+    /** Solo en la forma de puntuar "por puesto" (migración 193). */
+    puesto?: number | null;
   }>> {
     const { data, error } = await supabase.rpc('api_obtener_puntajes_bloque', {
       p_bloque_id: bloqueId,

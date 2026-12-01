@@ -13,11 +13,15 @@ import { SubcamposService, type ModoSubcampos, type RankingSubcampo } from '@/se
 interface Props {
   actividadId: string;
   modo: ModoSubcampos;
-  /** Cambia cuando se registran puntajes o se reasignan juegos/patrullas, para recargar. */
-  version: unknown;
+  /**
+   * Referencias estables que cambian cuando se registran puntajes o se
+   * reasignan juegos; al cambiar, el ranking se recarga.
+   */
+  puntajes: unknown;
+  asignaciones: unknown;
 }
 
-const RankingSubcampos: React.FC<Props> = ({ actividadId, modo, version }) => {
+const RankingSubcampos: React.FC<Props> = ({ actividadId, modo, puntajes, asignaciones }) => {
   const [data, setData] = useState<RankingSubcampo[]>([]);
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +34,7 @@ const RankingSubcampos: React.FC<Props> = ({ actividadId, modo, version }) => {
         setSeleccionado((s) => (s && r.some((x) => x.subcampo_id === s) ? s : r[0]?.subcampo_id ?? null));
       })
       .catch((e: Error) => setError(e.message));
-  }, [actividadId, modo, version]);
+  }, [actividadId, modo, puntajes, asignaciones]);
 
   if (data.length === 0 && !error) return null;
 

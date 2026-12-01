@@ -1,7 +1,7 @@
 /**
- * Configuración de sub campos de una actividad (modo, lista de sub campos y
- * sub campo de cada juego). Una sola carga compartida por las pestañas
- * Programa, Sub Campos y Puntajes (DRY).
+ * Configuración de los juegos de una actividad: modo de sub campos, lista de
+ * sub campos, sub campo de cada juego y forma de puntuar (manual o por puesto).
+ * Una sola carga compartida por las pestañas Programa, Sub Campos y Puntajes (DRY).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -9,13 +9,22 @@ import {
   SubcamposService,
   type ConfigSubcampos,
   type ModoSubcampos,
+  type ModoPuntaje,
 } from '@/services/subcamposService';
 
-const INICIAL: ConfigSubcampos = { modo: 'PATRULLAS', subcampos: [], subcampoDeJuego: new Map() };
+const INICIAL: ConfigSubcampos = {
+  modo: 'PATRULLAS',
+  modoPuntaje: 'MANUAL',
+  puntosPorPuesto: null,
+  subcampos: [],
+  subcampoDeJuego: new Map(),
+};
 
 export interface ConfigSubcamposState extends ConfigSubcampos {
   recargar: () => Promise<void>;
   cambiarModo: (modo: ModoSubcampos) => Promise<void>;
+  /** Guarda la forma de puntuar (y los puntos por puesto). Devuelve true si se guardó. */
+  configurarPuntaje: (modo: ModoPuntaje, puntosPorPuesto?: number[]) => Promise<boolean>;
   /** Asigna el sub campo de un juego y ofrece deshacer. */
   asignarJuego: (bloqueId: string, nombreJuego: string, subcampoId: string | null) => Promise<void>;
 }
@@ -46,6 +55,18 @@ export function useConfigSubcampos(actividadId: string, habilitado: boolean): Co
     }
   };
 
+  const configurarPuntaje = async (modoPuntaje: ModoPuntaje, puntosPorPuesto?: number[]) => {
+    try {
+      await SubcamposService.configurarPuntaje(actividadId, modoPuntaje, puntosPorPuesto);
+      setConfig((c) => ({ ...c, modoPuntaje, puntosPorPuesto: puntosPorPuesto ?? c.puntosPorPuesto }));
+      toast.success('Forma de puntuar guardada');
+      return true;
+    } catch (err) {
+      toast.error((err as Error).message);
+      return false;
+    }
+  };
+
   const asignarJuego = async (bloqueId: string, nombreJuego: string, subcampoId: string | null, esDeshacer = false) => {
     try {
       const anterior = await SubcamposService.asignarSubcampoJuego(bloqueId, subcampoId);
@@ -66,5 +87,5 @@ export function useConfigSubcampos(actividadId: string, habilitado: boolean): Co
     }
   };
 
-  return { ...config, recargar, cambiarModo, asignarJuego };
+  return { ...config, recargar, cambiarModo, configurarPuntaje, asignarJuego };
 }

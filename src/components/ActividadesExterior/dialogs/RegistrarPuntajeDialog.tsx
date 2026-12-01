@@ -1,10 +1,12 @@
 /**
- * Registrar Puntaje Dialog — registro de puntaje por patrulla para UN bloque.
+ * Registrar Puntaje Dialog — resultado de UN juego (bloque) por patrulla.
  *
- * Mismo flujo simple que PuntajesActividad.tsx (Programación): tabla de
- * patrulla + puntaje (0-100) + observaciones, guardado masivo de una vez.
- * Ya no hay paso de "elegir bloque" (se abre directo desde el bloque) ni
- * tope configurable por bloque.
+ * Según la forma de puntuar de la actividad:
+ *  - MANUAL:     tabla patrulla + puntaje (0-100) + observaciones.
+ *  - POR_PUESTO: botones de puesto por patrulla; los puntos de cada puesto
+ *                vienen de la configuración de la actividad. Ningún puesto
+ *                es obligatorio; sin huecos (1° y 3° sin 2°); empates
+ *                permitidos. Tocar el puesto elegido lo desmarca.
  */
 import React, { useEffect, useState, useCallback } from 'react';
 import { Trophy, AlertCircle, Loader2 } from 'lucide-react';
@@ -19,12 +21,23 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ActividadesExteriorService, PatrullaActividad } from '@/services/actividadesExteriorService';
+import type { ModoPuntaje } from '@/services/subcamposService';
+import { puestosFaltantes } from '@/utils/puntajes';
 import { toast } from 'sonner';
+
+const COLOR_PUESTO: Record<number, string> = {
+  1: 'bg-yellow-400 border-yellow-500 text-white',
+  2: 'bg-gray-400 border-gray-500 text-white',
+  3: 'bg-orange-400 border-orange-500 text-white',
+  4: 'bg-blue-500 border-blue-600 text-white',
+};
 
 interface PuntajePatrulla {
   patrulla_actividad_id: string;
   puntaje: number;
   observaciones: string;
+  /** Forma "por puesto": puesto 1..4 (undefined = sin puesto). */
+  puesto?: number;
 }
 
 interface RegistrarPuntajeDialogProps {
@@ -34,6 +47,9 @@ interface RegistrarPuntajeDialogProps {
   bloqueId: string;
   bloqueNombre: string;
   onSuccess: () => void;
+  modoPuntaje?: ModoPuntaje;
+  /** Puntos de cada puesto (índice 0 = 1°), según la configuración de la actividad. */
+  puntosPorPuesto?: number[] | null;
 }
 
 const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
@@ -43,7 +59,10 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
   bloqueId,
   bloqueNombre,
   onSuccess,
+  modoPuntaje = 'MANUAL',
+  puntosPorPuesto,
 }) => {
+  const porPuesto = modoPuntaje === 'POR_PUESTO' && !!puntosPorPuesto?.length;
   const [patrullas, setPatrullas] = useState<PatrullaActividad[]>([]);
   const [puntajes, setPuntajes] = useState<Map<string, PuntajePatrulla>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -70,6 +89,7 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
           patrulla_actividad_id: p.id,
           puntaje: existente?.puntaje || 0,
           observaciones: existente?.observaciones || '',
+          puesto: existente?.puesto ?? undefined,
         });
       });
       setPuntajes(mapa);
@@ -99,7 +119,45 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
 
   const total = Array.from(puntajes.values()).reduce((sum, p) => sum + p.puntaje, 0);
 
+  // ---- Forma "por puesto" ----
+  const marcarPuesto = (patrullaId: string, puesto: number) =>
+    setPuntajes((prev) => {
+      const nuevo = new Map(prev);
+      const actual = nuevo.get(patrullaId) || { patrulla_actividad_id: patrullaId, puntaje: 0, observaciones: '' };
+      // Tocar el puesto ya elegido lo desmarca
+      nuevo.set(patrullaId, { ...actual, puesto: actual.puesto === puesto ? undefined : puesto });
+      return nuevo;
+    });
+  const conPuesto = Array.from(puntajes.values()).filter((p) => p.puesto);
+  // Sin huecos: 1°,1°,2° es válido (empate); 1° y 3° sin 2° no
+  const faltantes = puestosFaltantes(conPuesto.map((p) => p.puesto as number));
+  const puntosDe = (puesto?: number) => (puesto ? puntosPorPuesto?.[puesto - 1] ?? 0 : 0);
+  const totalPorPuesto = conPuesto.reduce((sum, p) => sum + puntosDe(p.puesto), 0);
+  const puestosVisibles = Math.min(puntosPorPuesto?.length ?? 0, patrullas.length);
+
+  const guardarPuestos = async () => {
+    if (faltantes.length > 0) {
+      toast.error(`Falta el ${faltantes.join('°, ')}° puesto: no puede haber huecos`);
+      return;
+    }
+    setGuardando(true);
+    try {
+      const r = await ActividadesExteriorService.registrarPuestosBloque(
+        bloqueId,
+        conPuesto.map((p) => ({ patrulla_actividad_id: p.patrulla_actividad_id, puesto: p.puesto as number, observaciones: p.observaciones })),
+      );
+      toast.success(r.registrados === 0 ? 'Resultado del juego borrado' : `Resultado guardado (${r.registrados} patrulla(s))`);
+      onOpenChange(false);
+      onSuccess();
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
   const guardar = async () => {
+    if (porPuesto) return guardarPuestos();
     setGuardando(true);
     try {
       const resultado = await ActividadesExteriorService.registrarPuntajesMasivoBloque(
@@ -123,9 +181,12 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Trophy className="h-5 w-5 text-yellow-500" />
-            Puntajes por Patrulla
+            {porPuesto ? 'Puestos del juego' : 'Puntajes por Patrulla'}
           </DialogTitle>
-          <DialogDescription>{bloqueNombre}</DialogDescription>
+          <DialogDescription>
+            {bloqueNombre}
+            {porPuesto && ' · Marca el puesto de las patrullas que compitieron. Sin puesto = 0 puntos.'}
+          </DialogDescription>
         </DialogHeader>
 
         {loading ? (
@@ -147,7 +208,9 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                 <thead className="bg-muted/50">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">Patrulla</th>
-                    <th className="px-4 py-2 text-left font-medium w-28">Puntaje</th>
+                    <th className={`px-4 py-2 text-left font-medium ${porPuesto ? '' : 'w-28'}`}>
+                      {porPuesto ? 'Puesto' : 'Puntaje'}
+                    </th>
                     <th className="px-4 py-2 text-left font-medium">Observaciones</th>
                   </tr>
                 </thead>
@@ -174,14 +237,40 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                           </div>
                         </td>
                         <td className="px-4 py-2">
-                          <Input
-                            type="number"
-                            min={0}
-                            max={100}
-                            value={puntaje?.puntaje || 0}
-                            onChange={(e) => actualizarPuntaje(patrulla.id, 'puntaje', e.target.value)}
-                            className="text-center font-semibold"
-                          />
+                          {porPuesto ? (
+                            <div className="flex items-center gap-1.5" role="radiogroup" aria-label={`Puesto de ${patrulla.nombre}`}>
+                              {Array.from({ length: puestosVisibles }, (_, i) => i + 1).map((n) => {
+                                const activo = puntaje?.puesto === n;
+                                return (
+                                  <button
+                                    key={n}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={activo}
+                                    onClick={() => marcarPuesto(patrulla.id, n)}
+                                    title={`${n}° puesto · ${puntosDe(n)} pts`}
+                                    className={`w-9 h-9 rounded-full text-sm font-bold border-2 transition-colors ${
+                                      activo ? COLOR_PUESTO[n] : 'bg-white border-gray-300 text-gray-600 hover:border-gray-400'
+                                    }`}
+                                  >
+                                    {n}°
+                                  </button>
+                                );
+                              })}
+                              {puntaje?.puesto && (
+                                <span className="ml-1 text-sm font-semibold">{puntosDe(puntaje.puesto)} pts</span>
+                              )}
+                            </div>
+                          ) : (
+                            <Input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={puntaje?.puntaje || 0}
+                              onChange={(e) => actualizarPuntaje(patrulla.id, 'puntaje', e.target.value)}
+                              className="text-center font-semibold"
+                            />
+                          )}
                         </td>
                         <td className="px-4 py-2">
                           <Input
@@ -197,12 +286,20 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                 <tfoot className="bg-muted/30">
                   <tr>
                     <td className="px-4 py-2 font-bold">TOTAL</td>
-                    <td className="px-4 py-2 font-bold text-center">{total}</td>
+                    <td className={`px-4 py-2 font-bold ${porPuesto ? '' : 'text-center'}`}>
+                      {porPuesto ? `${totalPorPuesto} pts · ${conPuesto.length} con puesto` : total}
+                    </td>
                     <td />
                   </tr>
                 </tfoot>
               </table>
             </div>
+            {porPuesto && faltantes.length > 0 && (
+              <p className="text-sm text-amber-600 flex items-center gap-1" role="alert">
+                <AlertCircle className="h-4 w-4" />
+                Falta el {faltantes.join('°, ')}° puesto: después de un empate sigue el puesto siguiente (1°, 1°, 2°).
+              </p>
+            )}
           </div>
         )}
 
@@ -210,8 +307,12 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button type="button" onClick={guardar} disabled={guardando || patrullas.length === 0}>
-            {guardando ? 'Guardando...' : 'Guardar Puntajes'}
+          <Button
+            type="button"
+            onClick={guardar}
+            disabled={guardando || patrullas.length === 0 || (porPuesto && faltantes.length > 0)}
+          >
+            {guardando ? 'Guardando...' : porPuesto ? 'Guardar resultado' : 'Guardar Puntajes'}
           </Button>
         </DialogFooter>
       </DialogContent>

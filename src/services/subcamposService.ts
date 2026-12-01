@@ -12,6 +12,17 @@ import { supabase } from '@/lib/supabase';
 
 export type ModoSubcampos = 'PATRULLAS' | 'JUEGOS';
 
+/**
+ * Forma de puntuar los juegos de una actividad:
+ *  - MANUAL:     se escriben los puntos de cada patrulla.
+ *  - POR_PUESTO: se marcan puestos y cada puesto da los puntos configurados
+ *                en `puntosPorPuesto` (p. ej. [1, 0, 0, 0] o [100, 75, 50, 25]).
+ */
+export type ModoPuntaje = 'MANUAL' | 'POR_PUESTO';
+
+/** Máximo de puestos configurables por juego. */
+export const MAX_PUESTOS = 4;
+
 export interface SubcampoBasico {
   id: string;
   nombre: string;
@@ -21,6 +32,9 @@ export interface SubcampoBasico {
 
 export interface ConfigSubcampos {
   modo: ModoSubcampos;
+  modoPuntaje: ModoPuntaje;
+  /** Puntos de cada puesto (índice 0 = 1°). null = sin configurar. */
+  puntosPorPuesto: number[] | null;
   subcampos: SubcampoBasico[];
   /** bloque (juego) → sub campo */
   subcampoDeJuego: Map<string, string>;
@@ -61,6 +75,8 @@ export const SubcamposService = {
   async obtenerConfig(actividadId: string): Promise<ConfigSubcampos> {
     const r = await rpc<{
       modo: ModoSubcampos;
+      modo_puntaje: ModoPuntaje;
+      puntos_por_puesto: number[] | null;
       subcampos: SubcampoBasico[];
       asignaciones: { bloque_id: string; subcampo_id: string }[];
     }>(
@@ -70,9 +86,20 @@ export const SubcamposService = {
     );
     return {
       modo: r.modo ?? 'PATRULLAS',
+      modoPuntaje: r.modo_puntaje ?? 'MANUAL',
+      puntosPorPuesto: r.puntos_por_puesto ?? null,
       subcampos: r.subcampos ?? [],
       subcampoDeJuego: new Map((r.asignaciones ?? []).map((a) => [a.bloque_id, a.subcampo_id])),
     };
+  },
+
+  /** Cambia la forma de puntuar; con POR_PUESTO puede enviar los puntos de cada puesto. */
+  async configurarPuntaje(actividadId: string, modo: ModoPuntaje, puntosPorPuesto?: number[]): Promise<void> {
+    await rpc(
+      'api_configurar_puntaje',
+      { p_actividad_id: actividadId, p_modo: modo, p_puntos_por_puesto: puntosPorPuesto ?? null },
+      'No se pudo guardar la forma de puntuar',
+    );
   },
 
   async cambiarModo(actividadId: string, modo: ModoSubcampos): Promise<void> {
