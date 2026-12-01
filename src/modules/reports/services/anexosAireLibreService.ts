@@ -17,6 +17,7 @@ import {
   ESTADOS_ACTIVIDAD_EXTERIOR,
 } from '@/services/actividadesExteriorService';
 import { DirigenteService } from '@/services/dirigenteService';
+import { ParticipantesExternosService, totalesPagosExternos } from '@/services/participantesExternosService';
 import { Aprobador } from '@/services/aprobadoresService';
 import { scoutDocumentsService } from '@/services/scoutDocumentsService';
 import { CARGOS_LABELS } from '@/types/dirigente';
@@ -288,10 +289,14 @@ function aItemReporte(item: DetallePresupuestoItem, usarReal: boolean): ReporteF
  */
 export async function generarReporteFinanciero(actividadId: string): Promise<ReportGenerationResult> {
   try {
-    const [actividad, detalle] = await Promise.all([
+    const [actividad, detalle, pagosExternos] = await Promise.all([
       ActividadesExteriorService.obtenerActividad(actividadId),
       ActividadesExteriorService.obtenerDetallePresupuesto(actividadId),
+      // Pagos de patrullas externas: misma actividad, mismos totales (DRY).
+      // Sin .catch: si fallan, el reporte avisa en vez de salir con cifras incompletas.
+      ParticipantesExternosService.listarPagos(actividadId),
     ]);
+    const totalesExternos = totalesPagosExternos(pagosExternos);
     const { inicio, fin } = rangoFechas(actividad);
     const participantes = actividad.participantes || [];
     const compras = actividad.compras || [];
@@ -329,18 +334,24 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
       costoPorParticipante: actividad.costo_por_participante || 0,
       cuotasEsperadas: participantes.reduce(
         (acc, p) => acc + (p.monto_a_pagar ?? actividad.costo_por_participante ?? 0), 0,
-      ),
-      recaudado: participantes.reduce((acc, p) => acc + (p.monto_pagado || 0), 0),
+      ) + totalesExternos.esperado,
+      recaudado: participantes.reduce((acc, p) => acc + (p.monto_pagado || 0), 0) + totalesExternos.recaudado,
       totalEstimado: detalle.reduce((acc, it) => acc + (Number(it.subtotal_estimado) || 0), 0),
       totalGastado: categorias.reduce((acc, c) => acc + c.real, 0),
       totalPendienteCompra: itemsPendientes.reduce((acc, it) => acc + it.subtotalEstimado, 0),
-      ingresos: participantes
-        .map((p) => ({
+      ingresos: [
+        ...participantes.map((p) => ({
           nombre: p.scout_nombre,
           cuota: p.monto_a_pagar ?? actividad.costo_por_participante ?? 0,
           pagado: p.monto_pagado || 0,
-        }))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre)),
+        })),
+        // Una fila por patrulla externa (pagan por patrulla)
+        ...(pagosExternos?.patrullas ?? []).map((r) => ({
+          nombre: `Patrulla ${r.nombre} · ${r.grupo_nombre} (${r.integrantes} integrantes)`,
+          cuota: Number(r.total),
+          pagado: Number(r.pagado),
+        })),
+      ].sort((a, b) => a.nombre.localeCompare(b.nombre)),
       categorias,
       itemsComprados,
       comprasDirectas: compras

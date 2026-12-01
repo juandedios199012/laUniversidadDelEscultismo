@@ -8,12 +8,15 @@ import { toast } from 'sonner';
 import {
   ParticipantesExternosService,
   type ListadoExternos,
+  type PagosExternos,
 } from '@/services/participantesExternosService';
 
 const VACIO: ListadoExternos = { patrullas: [], participantes: [] };
 
 export interface ParticipantesExternosState {
   listado: ListadoExternos;
+  /** Estado de pago por patrulla externa (total, pagado, pagos). */
+  pagos: PagosExternos | null;
   /** true solo durante la PRIMERA carga (las recargas no vacían la vista). */
   cargando: boolean;
   recargar: () => Promise<void>;
@@ -25,13 +28,20 @@ export interface ParticipantesExternosState {
  */
 export function useParticipantesExternos(actividadId: string, habilitado: boolean): ParticipantesExternosState {
   const [listado, setListado] = useState<ListadoExternos>(VACIO);
+  const [pagos, setPagos] = useState<PagosExternos | null>(null);
   const [cargando, setCargando] = useState(true);
   const cargadoUnaVez = useRef(false);
 
   const recargar = useCallback(async () => {
     if (!habilitado) return;
     try {
-      setListado(await ParticipantesExternosService.listar(actividadId));
+      // En paralelo: participantes y pagos se muestran siempre juntos
+      const [nuevoListado, nuevosPagos] = await Promise.all([
+        ParticipantesExternosService.listar(actividadId),
+        ParticipantesExternosService.listarPagos(actividadId),
+      ]);
+      setListado(nuevoListado);
+      setPagos(nuevosPagos);
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -45,5 +55,5 @@ export function useParticipantesExternos(actividadId: string, habilitado: boolea
     recargar();
   }, [recargar]);
 
-  return { listado, cargando, recargar };
+  return { listado, pagos, cargando, recargar };
 }

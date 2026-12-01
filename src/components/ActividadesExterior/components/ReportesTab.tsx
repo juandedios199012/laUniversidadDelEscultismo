@@ -39,9 +39,12 @@ import { saveAs } from 'file-saver';
 import { ANEXOS_AIRE_LIBRE } from '@/modules/reports/services/anexosAireLibreRegistry';
 import { ReportStatus } from '@/modules/reports/types/reportTypes';
 import { Aprobador, AprobadoresService } from '@/services/aprobadoresService';
+import { totalesPagosExternos, type PagosExternos } from '@/services/participantesExternosService';
 
 interface ReportesTabProps {
   actividad: ActividadExteriorCompleta;
+  /** Pagos de patrullas externas: se suman a lo esperado y lo recaudado. */
+  pagosExternos?: PagosExternos | null;
 }
 
 // Tipos de reporte disponibles
@@ -126,6 +129,7 @@ const CAMPOS_REPORTE: Record<string, { id: string; label: string; default: boole
 
 const ReportesTab: React.FC<ReportesTabProps> = ({
   actividad,
+  pagosExternos,
 }) => {
   const [inventarioDashboard, setInventarioDashboard] = useState<DashboardInventario | null>(null);
   const [loading, setLoading] = useState(true);
@@ -203,15 +207,18 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
     }
   };
 
+  const totalesExternos = totalesPagosExternos(pagosExternos);
+
   // KPIs calculados
   const kpis = {
     totalParticipantes: actividad.participantes?.length || 0,
     staff: actividad.staff?.length || 0,
     
-    montoTotal: actividad.participantes?.reduce(
+    montoTotal: (actividad.participantes?.reduce(
       (sum, p) => sum + (p.monto_a_pagar ?? actividad.costo_por_participante ?? 0), 0,
-    ) || 0,
-    montoPagado: actividad.participantes?.reduce((sum, p) => sum + (p.monto_pagado || 0), 0) || 0,
+    ) || 0) + totalesExternos.esperado,
+    montoPagado: (actividad.participantes?.reduce((sum, p) => sum + (p.monto_pagado || 0), 0) || 0)
+      + totalesExternos.recaudado,
     get porcentajeRecaudacion() {
       return this.montoTotal > 0 ? Math.round((this.montoPagado / this.montoTotal) * 100) : 0;
     },

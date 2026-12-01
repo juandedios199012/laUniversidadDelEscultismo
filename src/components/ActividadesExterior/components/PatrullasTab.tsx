@@ -13,9 +13,8 @@ import {
   MoreHorizontal,
   Trophy,
 } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -69,12 +68,15 @@ interface PatrullasTabProps {
   actividadId: string;
   patrullas: PatrullaActividad[];
   onRefresh: () => void;
+  /** Lleva a la pestaña Puntajes, donde está el ranking (no se repite aquí). */
+  onVerRanking?: () => void;
 }
 
 const PatrullasTab: React.FC<PatrullasTabProps> = ({
   actividadId,
   patrullas,
   onRefresh,
+  onVerRanking,
 }) => {
   const { puedeCrear, puedeEditar, puedeEliminar } = usePermissions();
   
@@ -93,28 +95,17 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
   const [guardando, setGuardando] = useState(false);
   const [importando, setImportando] = useState(false);
 
-  // Rankings (opcional, para mostrar puntajes)
-  const [rankings, setRankings] = useState<PatrullaActividad[]>([]);
-  const [, setCargandoRankings] = useState(false);
+  // Estadísticas por patrulla (integrantes scouts + externos, grupo y puntaje).
+  // Se toman de api_ranking_patrullas_actividad, que cuenta también a los
+  // participantes externos; el conteo que trae la actividad solo cuenta scouts.
+  const [estadisticas, setEstadisticas] = useState<Map<string, PatrullaActividad>>(new Map());
 
-  // Cargar rankings
   useEffect(() => {
-    if (patrullas.length > 0) {
-      cargarRankings();
-    }
-  }, [patrullas]);
-
-  const cargarRankings = async () => {
-    try {
-      setCargandoRankings(true);
-      const data = await ActividadesExteriorService.rankingPatrullasActividad(actividadId);
-      setRankings(data);
-    } catch (error) {
-      console.error('Error cargando rankings:', error);
-    } finally {
-      setCargandoRankings(false);
-    }
-  };
+    if (patrullas.length === 0) return;
+    ActividadesExteriorService.rankingPatrullasActividad(actividadId)
+      .then((data) => setEstadisticas(new Map(data.map((p) => [p.id, p]))))
+      .catch((error) => console.error('Error cargando estadísticas de patrullas:', error));
+  }, [patrullas, actividadId]);
 
   const handleCrear = async () => {
     if (!formData.nombre.trim()) {
@@ -219,11 +210,6 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
     setPatrullaSeleccionada(null);
   };
 
-  // Buscar puntaje de la patrulla en rankings
-  const getPuntaje = (patrullaId: string): number => {
-    const ranking = rankings.find(r => r.id === patrullaId);
-    return ranking?.puntaje_total || 0;
-  };
 
   return (
     <div className="space-y-6">
@@ -234,6 +220,16 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
           <p className="text-sm text-muted-foreground">
             Gestiona las patrullas que participan en esta actividad
           </p>
+          {onVerRanking && patrullas.length > 0 && (
+            <button
+              type="button"
+              onClick={onVerRanking}
+              className="mt-1 text-sm text-blue-600 hover:underline inline-flex items-center gap-1"
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              Ver ranking en Puntajes
+            </button>
+          )}
         </div>
 
         {puedeCrear('actividades_exterior') && (
@@ -280,8 +276,11 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {patrullas.map((patrulla, index) => {
-            const puntaje = getPuntaje(patrulla.id);
+          {patrullas.map((patrulla) => {
+            const est = estadisticas.get(patrulla.id);
+            const puntaje = est?.puntaje_total ?? 0;
+            const integrantes = est?.cantidad_participantes ?? patrulla.cantidad_participantes ?? 0;
+            const grupo = est?.grupo_nombre ?? patrulla.grupo_nombre;
             
             return (
               <Card key={patrulla.id} className="relative overflow-hidden">
@@ -302,17 +301,11 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
                       </div>
                       <div>
                         <CardTitle className="text-base">{patrulla.nombre}</CardTitle>
-                        {patrulla.grupo_nombre && (
-                          <p className="text-xs text-muted-foreground">{patrulla.grupo_nombre}</p>
-                        )}
-                        {rankings.length > 0 && (
-                          <div className="flex items-center gap-1 mt-1">
-                            <Trophy className="h-3 w-3 text-amber-500" />
-                            <span className="text-sm font-medium text-amber-600">
-                              {puntaje} pts
-                            </span>
-                          </div>
-                        )}
+                        {grupo && <p className="text-xs text-muted-foreground">{grupo}</p>}
+                        <div className="flex items-center gap-1 mt-1">
+                          <Trophy className="h-3 w-3 text-amber-500" />
+                          <span className="text-sm font-medium text-amber-600">{puntaje} pts</span>
+                        </div>
                       </div>
                     </div>
 
@@ -346,84 +339,16 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
                 </CardHeader>
 
                 <CardContent>
-                  <div className="flex items-center justify-between text-sm">
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                      <Users className="h-4 w-4" />
-                      <span>{patrulla.cantidad_participantes || 0} participantes</span>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className="text-xs"
-                      style={{
-                        borderColor: patrulla.color,
-                        color: patrulla.color,
-                      }}
-                    >
-                      #{index + 1}
-                    </Badge>
+                  {/* Sin "#N": era el orden de la lista y se confundía con el puesto en el ranking */}
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                    <Users className="h-4 w-4" />
+                    <span>{integrantes} integrante{integrantes === 1 ? '' : 's'}</span>
                   </div>
                 </CardContent>
               </Card>
             );
           })}
         </div>
-      )}
-
-      {/* Ranking global si hay patrullas */}
-      {rankings.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Trophy className="h-5 w-5 text-amber-500" />
-              Ranking de Patrullas
-            </CardTitle>
-            <CardDescription>
-              Clasificación por puntaje acumulado
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {rankings.map((patrulla, index) => (
-                <div
-                  key={patrulla.id}
-                  className="flex items-center gap-4 p-3 rounded-lg bg-muted/50"
-                >
-                  <div className="flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm"
-                    style={{
-                      backgroundColor: index === 0 ? '#FFD700' : index === 1 ? '#C0C0C0' : index === 2 ? '#CD7F32' : '#E5E7EB',
-                      color: index < 3 ? '#000' : '#6B7280',
-                    }}
-                  >
-                    {index + 1}
-                  </div>
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-lg"
-                    style={{ backgroundColor: `${patrulla.color}20` }}
-                  >
-                    {patrulla.icono}
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-medium">
-                      {patrulla.nombre}
-                      {patrulla.grupo_nombre && (
-                        <span className="font-normal text-muted-foreground"> · {patrulla.grupo_nombre}</span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {patrulla.cantidad_participantes || 0} participantes
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-lg" style={{ color: patrulla.color }}>
-                      {patrulla.puntaje_total || 0}
-                    </p>
-                    <p className="text-xs text-muted-foreground">puntos</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
       )}
 
       {/* Dialog Crear/Editar Patrulla */}

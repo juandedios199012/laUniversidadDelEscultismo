@@ -32,7 +32,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -51,12 +50,24 @@ import { INTEGRANTES_SUGERIDOS } from '@/schemas/participanteExternoSchema';
 import {
   ParticipantesExternosService,
   etiquetaGrupo,
+  estadoPago,
+  type ResumenPagoPatrulla,
   type GrupoScoutOpcion,
   type ParticipanteExterno,
   type PatrullaExterna,
 } from '@/services/participantesExternosService';
 import ParticipanteExternoDialog from '../dialogs/ParticipanteExternoDialog';
 import PatrullaExternaDialog from '../dialogs/PatrullaExternaDialog';
+import { MenuMoverAPatrulla } from './MenuMoverAPatrulla';
+import PagosPatrullaDialog from '../dialogs/PagosPatrullaDialog';
+import RegistrarPagoDialog from '../dialogs/RegistrarPagoDialog';
+
+const ESTILO_ESTADO_PAGO = {
+  PAGADO: { texto: 'Pagado', clase: 'border-green-400 text-green-700 bg-green-50' },
+  PARCIAL: { texto: 'Parcial', clase: 'border-amber-400 text-amber-700 bg-amber-50' },
+  PENDIENTE: { texto: 'Pendiente', clase: 'border-gray-300 text-gray-600' },
+  SIN_MONTO: { texto: 'Sin monto', clase: 'border-gray-200 text-gray-400' },
+} as const;
 import type { ParticipantesExternosState } from '../hooks/useParticipantesExternos';
 
 interface Props {
@@ -125,7 +136,6 @@ function FilaIntegrante({ p, numero, puedeGestionar, destinos, onEditar, onElimi
     id: p.id,
     disabled: !puedeGestionar,
   });
-  const otrasPatrullas = destinos.filter((d) => d.id !== p.patrulla_actividad_id);
 
   return (
     <tr ref={setNodeRef} className={`border-b last:border-0 hover:bg-muted/50 ${isDragging ? 'opacity-40' : ''}`}>
@@ -166,28 +176,16 @@ function FilaIntegrante({ p, numero, puedeGestionar, destinos, onEditar, onElimi
         <td className="py-2 px-2">
           <div className="flex justify-end gap-1">
             {/* Alternativa sin arrastre (accesible y cómoda en pantallas táctiles) */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            <MenuMoverAPatrulla
+              destinos={destinos.map((d) => ({ id: d.id, etiqueta: `${d.nombre} · ${grupoDePatrulla(d)}` }))}
+              actualId={p.patrulla_actividad_id}
+              onMover={(destino) => onMover(p, destino)}
+              trigger={
                 <Button size="sm" variant="ghost" title="Mover a otra patrulla" aria-label={`Mover a ${p.nombres} a otra patrulla`}>
                   <ArrowRightLeft className="h-4 w-4" />
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
-                <DropdownMenuLabel>Mover a…</DropdownMenuLabel>
-                {otrasPatrullas.map((d) => (
-                  <DropdownMenuItem key={d.id} onClick={() => onMover(p, d.id)}>
-                    <Tent className="h-4 w-4 mr-2 text-blue-600" />
-                    <span className="truncate">{d.nombre} · {grupoDePatrulla(d)}</span>
-                  </DropdownMenuItem>
-                ))}
-                {p.patrulla_actividad_id !== null && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => onMover(p, null)}>Sin patrulla</DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+              }
+            />
             <Button size="sm" variant="ghost" onClick={() => onEditar(p)} title="Editar datos">
               <Edit className="h-4 w-4" />
             </Button>
@@ -245,8 +243,16 @@ function TablaIntegrantes({ integrantes, ...resto }: TablaProps) {
 const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) => {
   const { tienePermisoAireLibre } = usePermissions();
   const puedeGestionar = tienePermisoAireLibre('inscribir_participantes');
+  const puedeGestionarPagos = tienePermisoAireLibre('gestionar_pagos');
 
-  const { listado, cargando, recargar: cargar } = externos;
+  const { listado, pagos, cargando, recargar: cargar } = externos;
+  const pagoPorPatrulla = useMemo(
+    () => new Map((pagos?.patrullas ?? []).map((r) => [r.patrulla_id, r])),
+    [pagos],
+  );
+  // Patrulla cuyos pagos se ven / a la que se le registra un pago
+  const [pagosDe, setPagosDe] = useState<string | null>(null);
+  const [registrarPagoDe, setRegistrarPagoDe] = useState<ResumenPagoPatrulla | null>(null);
   const [grupos, setGrupos] = useState<GrupoScoutOpcion[]>([]);
   const [cargandoGrupos, setCargandoGrupos] = useState(false);
 
@@ -560,6 +566,21 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) =
                           </Badge>
                         </button>
                       </CollapsibleTrigger>
+                      {(() => {
+                        const r = pagoPorPatrulla.get(patrulla.id);
+                        if (!r) return null;
+                        const est = ESTILO_ESTADO_PAGO[estadoPago(r)];
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setPagosDe(patrulla.id)}
+                            className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium hover:opacity-80 ${est.clase}`}
+                            title="Ver pagos de la patrulla"
+                          >
+                            S/ {Number(r.pagado).toFixed(2)} / {Number(r.total).toFixed(2)} · {est.texto}
+                          </button>
+                        );
+                      })()}
                       {puedeGestionar && (
                         <div className="flex items-center gap-1 shrink-0">
                           {/* Acción frecuente visible; editar/eliminar en menú (menos ruido y menos borrados por error) */}
@@ -574,17 +595,26 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) =
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => setPagosDe(patrulla.id)}>
+                                <span className="font-bold text-green-600 w-4 mr-2 text-center">S/</span>
+                                Pagos
+                              </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => abrirPatrulla(patrulla)}>
                                 <Edit className="h-4 w-4 mr-2" />
                                 Editar patrulla
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
+                              {/* Con pagos no se puede eliminar: el dinero recibido no se pierde */}
                               <DropdownMenuItem
                                 className="text-red-600 focus:text-red-700"
+                                disabled={(pagoPorPatrulla.get(patrulla.id)?.pagos.length ?? 0) > 0}
                                 onClick={() => setPatrullaAEliminar(patrulla)}
                               >
                                 <Trash2 className="h-4 w-4 mr-2" />
                                 Eliminar patrulla
+                                {(pagoPorPatrulla.get(patrulla.id)?.pagos.length ?? 0) > 0 && (
+                                  <span className="ml-1 text-xs">(tiene pagos)</span>
+                                )}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -648,6 +678,36 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) =
           />
         </>
       )}
+
+      {/* Pagos de la patrulla */}
+      <PagosPatrullaDialog
+        open={pagosDe !== null}
+        onOpenChange={(o) => !o && setPagosDe(null)}
+        resumen={pagosDe ? pagoPorPatrulla.get(pagosDe) ?? null : null}
+        costoPorParticipante={pagos?.costo_por_participante ?? 0}
+        puedeGestionar={puedeGestionarPagos}
+        onRegistrarPago={() => setRegistrarPagoDe(pagosDe ? pagoPorPatrulla.get(pagosDe) ?? null : null)}
+        onCambio={cargar}
+      />
+      {/* Mismo diálogo de pago que los scouts, adaptado a la patrulla (DRY) */}
+      <RegistrarPagoDialog
+        open={registrarPagoDe !== null}
+        onOpenChange={(o) => !o && setRegistrarPagoDe(null)}
+        participante={
+          registrarPagoDe && {
+            id: registrarPagoDe.patrulla_id,
+            scout_id: '',
+            scout_nombre: `Patrulla ${registrarPagoDe.nombre}`,
+            scout_codigo: `${registrarPagoDe.grupo_nombre} · ${registrarPagoDe.integrantes} integrantes`,
+            monto_a_pagar: Number(registrarPagoDe.total),
+            monto_pagado: Number(registrarPagoDe.pagado),
+            pagado_completo: estadoPago(registrarPagoDe) === 'PAGADO',
+          }
+        }
+        registrar={(id, pago) => ParticipantesExternosService.registrarPagoPatrulla(id, pago)}
+        carpetaVoucher="vouchers-pago/patrullas"
+        onSuccess={cargar}
+      />
 
       {/* Eliminar participante */}
       <AlertDialog open={aEliminar !== null} onOpenChange={(o) => !o && setAEliminar(null)}>

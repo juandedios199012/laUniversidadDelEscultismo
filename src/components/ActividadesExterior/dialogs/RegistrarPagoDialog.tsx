@@ -44,11 +44,26 @@ interface ParticipantePago {
   pago_origen?: string | null;
 }
 
+/** Datos de un pago, iguales para scouts y patrullas externas. */
+export interface DatosPago {
+  monto: number;
+  metodo_pago: string;
+  fecha_pago: string;
+  notas?: string;
+  comprobante_pago?: string;
+  comprobante_nombre?: string;
+}
+
 interface RegistrarPagoDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Quién paga. Para una patrulla externa: id = patrulla y scout_nombre = su nombre. */
   participante: ParticipantePago | null;
   onSuccess: () => void;
+  /** Cómo guardar el pago. Por defecto: pago de un scout del grupo. */
+  registrar?: (id: string, pago: DatosPago) => Promise<unknown>;
+  /** Carpeta del voucher dentro del bucket. Por defecto: vouchers-pago */
+  carpetaVoucher?: string;
 }
 
 const METODOS_PAGO = [
@@ -64,6 +79,8 @@ const RegistrarPagoDialog: React.FC<RegistrarPagoDialogProps> = ({
   onOpenChange,
   participante,
   onSuccess,
+  registrar = (id, pago) => ActividadesExteriorService.registrarPagoParticipante(id, pago),
+  carpetaVoucher = 'vouchers-pago',
 }) => {
   const [loading, setLoading] = useState(false);
   const [monto, setMonto] = useState('');
@@ -126,7 +143,7 @@ const RegistrarPagoDialog: React.FC<RegistrarPagoDialogProps> = ({
     try {
       const fileExt = voucher.name.split('.').pop();
       const fileName = `pago_${participante.id}_${Date.now()}.${fileExt}`;
-      const filePath = `vouchers-pago/${fileName}`;
+      const filePath = `${carpetaVoucher}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('finanzas')
@@ -177,7 +194,7 @@ const RegistrarPagoDialog: React.FC<RegistrarPagoDialogProps> = ({
         voucherData = await uploadVoucher();
       }
       
-      await ActividadesExteriorService.registrarPagoParticipante(participante.id, {
+      await registrar(participante.id, {
         monto: montoNum,
         metodo_pago: metodoPago,
         fecha_pago: new Date().toISOString().split('T')[0],

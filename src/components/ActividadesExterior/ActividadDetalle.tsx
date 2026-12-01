@@ -81,6 +81,8 @@ import InventarioTab from './components/InventarioTab';
 import ReportesTab from './components/ReportesTab';
 import ParticipantesExternosCard from './components/ParticipantesExternosCard';
 import { useParticipantesExternos } from './hooks/useParticipantesExternos';
+import { MenuMoverAPatrulla } from './components/MenuMoverAPatrulla';
+import { moverDePatrulla, totalesPagosExternos } from '@/services/participantesExternosService';
 
 interface ActividadDetalleProps {
   actividadId: string;
@@ -417,7 +419,10 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const autorizacionesRecibidas = actividad.participantes.filter(p => 
     p.estado_autorizacion === 'FIRMADA' || p.estado_autorizacion === 'RECIBIDA' || p.estado_autorizacion === 'EXONERADA'
   ).length;
-  const totalRecaudado = actividad.participantes.reduce((sum, p) => sum + (p.monto_pagado || 0), 0);
+  // Recaudado de la actividad = pagos de scouts del grupo + pagos de patrullas externas
+  const totalRecaudado =
+    actividad.participantes.reduce((sum, p) => sum + (p.monto_pagado || 0), 0) +
+    totalesPagosExternos(externos.pagos).recaudado;
   // Presupuesto estimado desde ingredientes + materiales + logística
   const totalPresupuesto = dashboardPresupuesto?.total_estimado || 0;
   // Gastado real: ítems comprados + compras directas
@@ -445,6 +450,42 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
 
   const rankingSorted = Object.entries(rankingAgrupado)
     .sort(([, a], [, b]) => b.total - a.total);
+
+  // Patrullas DEL GRUPO = las de la actividad que no son externas (sin mezclar orígenes)
+  const idsPatrullasExternas = new Set(externos.listado.patrullas.map((pa) => pa.id));
+  const patrullasDelGrupo = (actividad.patrullas_actividad || [])
+    .filter((pa) => !idsPatrullasExternas.has(pa.id))
+    .map((pa) => ({ id: pa.id, etiqueta: pa.nombre }));
+  const nombrePatrullaGrupo = (id?: string | null) =>
+    patrullasDelGrupo.find((pa) => pa.id === id)?.etiqueta ?? null;
+
+  /** Cambia la patrulla de un scout (sin recargar toda la página) y ofrece deshacer. */
+  const moverScout = async (p: { id: string; scout_nombre: string }, destino: string | null, esDeshacer = false) => {
+    const aplicarLocal = (patrullaId: string | null) =>
+      setActividad((a) =>
+        a ? { ...a, participantes: a.participantes.map((x) => (x.id === p.id ? { ...x, patrulla_actividad_id: patrullaId ?? undefined } : x)) } : a,
+      );
+    try {
+      const origen = await moverDePatrulla('scout', p.id, destino);
+      aplicarLocal(destino);
+      if (esDeshacer) {
+        toast.success('Movimiento deshecho');
+        return;
+      }
+      toast.success(`${p.scout_nombre} → ${nombrePatrullaGrupo(destino) ?? 'Sin patrulla'}`, {
+        action: { label: 'Deshacer', onClick: () => moverScout(p, origen, true) },
+      });
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  // Grupo de las patrullas externas (ya cargado): distingue "Delfines" de dos grupos
+  const grupoDePatrulla = new Map(externos.listado.patrullas.map((pa) => [pa.id, pa.grupo_nombre]));
+  const etiquetaGrupoRanking = (patrullaId: string) => {
+    const grupo = grupoDePatrulla.get(patrullaId);
+    return grupo ? <span className="font-normal text-muted-foreground"> · {grupo}</span> : null;
+  };
 
   return (
     <div className="container mx-auto py-6 px-4">
@@ -790,7 +831,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                           {index + 1}
                         </div>
                         <div className="flex-1">
-                          <p className="font-medium">{data.nombre}</p>
+                          <p className="font-medium">{data.nombre}{etiquetaGrupoRanking(id)}</p>
                         </div>
                         <p className="font-bold">{data.total} pts</p>
                       </div>
@@ -1058,6 +1099,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                     <thead>
                       <tr className="border-b">
                         <th className="text-left py-3 px-2 font-medium">Scout</th>
+                        <th className="text-left py-3 px-2 font-medium">Patrulla</th>
                         <th className="text-center py-3 px-2 font-medium">Confirmado</th>
                         <th className="text-center py-3 px-2 font-medium">Autorización</th>
                         <th className="text-right py-3 px-2 font-medium">Pago</th>
@@ -1072,6 +1114,30 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                               <p className="font-medium">{p.scout_nombre}</p>
                               <p className="text-xs text-muted-foreground">{p.codigo_asociado}</p>
                             </div>
+                          </td>
+                          <td className="py-3 px-2">
+                            {tienePermisoAireLibre('inscribir_participantes') ? (
+                              // Un clic sobre la patrulla actual para cambiarla
+                              <MenuMoverAPatrulla
+                                destinos={patrullasDelGrupo}
+                                actualId={p.patrulla_actividad_id ?? null}
+                                onMover={(destino) => moverScout(p, destino)}
+                                trigger={
+                                  <button
+                                    type="button"
+                                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-sm hover:bg-muted"
+                                    aria-label={`Patrulla de ${p.scout_nombre}: cambiar`}
+                                  >
+                                    {nombrePatrullaGrupo(p.patrulla_actividad_id) ?? (
+                                      <span className="text-muted-foreground">Sin patrulla</span>
+                                    )}
+                                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                                  </button>
+                                }
+                              />
+                            ) : (
+                              nombrePatrullaGrupo(p.patrulla_actividad_id) ?? <span className="text-muted-foreground">—</span>
+                            )}
                           </td>
                           <td 
                             className="py-3 px-2 text-center cursor-pointer hover:bg-muted/80 transition-colors"
@@ -1206,6 +1272,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
             actividadId={actividad.id}
             patrullas={actividad.patrullas_actividad || []}
             onRefresh={cargarActividad}
+            onVerRanking={tienePermisoAireLibre('tab_puntajes') ? () => setActiveTab('puntajes') : undefined}
           />
         </TabsContent>
 
@@ -1548,7 +1615,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                           {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : index + 1}
                         </div>
                         <div className="flex-1">
-                          <p className="font-semibold">{data.nombre}</p>
+                          <p className="font-semibold">{data.nombre}{etiquetaGrupoRanking(id)}</p>
                         </div>
                         <p className="text-2xl font-bold">{data.total}</p>
                       </div>
@@ -1603,6 +1670,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
         <TabsContent value="reportes">
           <ReportesTab
             actividad={actividad}
+            pagosExternos={externos.pagos}
           />
         </TabsContent>
       </Tabs>

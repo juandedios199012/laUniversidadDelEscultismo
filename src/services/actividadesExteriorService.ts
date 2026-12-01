@@ -3130,22 +3130,6 @@ export class ActividadesExteriorService {
   }
 
   /**
-   * Asignar participante a una patrulla
-   */
-  static async asignarParticipantePatrulla(
-    participanteId: string,
-    patrullaId: string | null
-  ): Promise<void> {
-    const { data, error } = await supabase.rpc('api_asignar_participante_patrulla', {
-      p_participante_id: participanteId,
-      p_patrulla_id: patrullaId,
-    });
-
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al asignar patrulla');
-  }
-
-  /**
    * Obtener ranking de patrullas (con filtro opcional por subcampo)
    */
   static async rankingPatrullasActividad(

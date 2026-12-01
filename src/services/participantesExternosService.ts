@@ -45,6 +45,48 @@ export interface GrupoScoutOpcion {
   es_externo: boolean;
 }
 
+/** Un pago registrado para una patrulla externa. */
+export interface PagoPatrulla {
+  id: string;
+  monto: number;
+  metodo_pago: string;
+  fecha_pago: string;
+  comprobante_url: string | null;
+  comprobante_nombre: string | null;
+  notas: string | null;
+}
+
+/** Estado de pago de una patrulla: total = costo de la actividad × integrantes. */
+export interface ResumenPagoPatrulla {
+  patrulla_id: string;
+  nombre: string;
+  grupo_nombre: string;
+  integrantes: number;
+  total: number;
+  pagado: number;
+  pagos: PagoPatrulla[];
+}
+
+export interface PagosExternos {
+  costo_por_participante: number;
+  patrullas: ResumenPagoPatrulla[];
+}
+
+export type EstadoPago = 'PAGADO' | 'PARCIAL' | 'PENDIENTE' | 'SIN_MONTO';
+
+export const estadoPago = (r: Pick<ResumenPagoPatrulla, 'total' | 'pagado'>): EstadoPago =>
+  r.total <= 0 ? 'SIN_MONTO' : r.pagado >= r.total ? 'PAGADO' : r.pagado > 0 ? 'PARCIAL' : 'PENDIENTE';
+
+/**
+ * Totales de los pagos de patrullas externas. Fuente única para el encabezado
+ * de la actividad, la pestaña Reportes y el Reporte Financiero (DRY).
+ */
+export const totalesPagosExternos = (pagos: PagosExternos | null | undefined) =>
+  (pagos?.patrullas ?? []).reduce(
+    (acc, p) => ({ esperado: acc.esperado + Number(p.total), recaudado: acc.recaudado + Number(p.pagado) }),
+    { esperado: 0, recaudado: 0 },
+  );
+
 export interface ListadoExternos {
   patrullas: PatrullaExterna[];
   participantes: ParticipanteExterno[];
@@ -105,6 +147,25 @@ async function llamarRpc<T extends RpcResultado>(
 /** Quita el id (va aparte) y deja solo los datos del participante. */
 const datosParticipante = ({ id: _id, ...datos }: ParticipanteExternoData & { id?: string }) => datos;
 
+/**
+ * Cambia SOLO la patrulla de un participante (scout del grupo o externo),
+ * sin tocar sus datos. null = "Sin patrulla". La BD impide mezclar orígenes:
+ * scouts solo en patrullas del grupo y externos solo en patrullas externas.
+ * Devuelve la patrulla de origen para poder deshacer.
+ */
+export async function moverDePatrulla(
+  tipo: 'scout' | 'externo',
+  participanteId: string,
+  patrullaId: string | null,
+): Promise<string | null> {
+  const r = await llamarRpc<RpcResultado & { patrulla_origen?: string | null }>(
+    'api_mover_participante_actividad',
+    { p_tipo: tipo, p_participante_id: participanteId, p_patrulla_id: patrullaId },
+    'No se pudo mover el participante',
+  );
+  return r.patrulla_origen ?? null;
+}
+
 // ============= SERVICIO =============
 
 export const ParticipantesExternosService = {
@@ -141,17 +202,9 @@ export const ParticipantesExternosService = {
     await llamarRpc('api_eliminar_participante_externo', { p_id: id }, 'No se pudo eliminar el participante');
   },
 
-  /**
-   * Cambia SOLO la patrulla (null = "Sin patrulla"), sin tocar sus datos.
-   * Devuelve la patrulla de origen para poder deshacer.
-   */
-  async mover(participanteId: string, patrullaId: string | null): Promise<string | null> {
-    const r = await llamarRpc<RpcResultado & { patrulla_origen?: string | null }>(
-      'api_mover_participante_externo',
-      { p_participante_id: participanteId, p_patrulla_id: patrullaId },
-      'No se pudo mover el participante',
-    );
-    return r.patrulla_origen ?? null;
+  /** Mueve un participante EXTERNO de patrulla (ver moverDePatrulla). */
+  mover(participanteId: string, patrullaId: string | null): Promise<string | null> {
+    return moverDePatrulla('externo', participanteId, patrullaId);
   },
 
   /** Guarda cabecera + integrantes en una sola transacción (todo o nada). */
@@ -192,6 +245,48 @@ export const ParticipantesExternosService = {
       'No se pudo cargar los grupos scout',
     );
     return r.data ?? [];
+  },
+
+  /** Estado de pago de todas las patrullas externas de la actividad. */
+  async listarPagos(actividadId: string): Promise<PagosExternos> {
+    const r = await llamarRpc<RpcResultado & PagosExternos>(
+      'api_listar_pagos_patrullas_externas',
+      { p_actividad_id: actividadId },
+      'No se pudo cargar los pagos de las patrullas',
+    );
+    return { costo_por_participante: Number(r.costo_por_participante ?? 0), patrullas: r.patrullas ?? [] };
+  },
+
+  /** Registra un pago (total o parcial) de una patrulla externa. */
+  async registrarPagoPatrulla(
+    patrullaId: string,
+    pago: {
+      monto: number;
+      metodo_pago?: string;
+      fecha_pago?: string;
+      comprobante_pago?: string;
+      comprobante_nombre?: string;
+      notas?: string;
+    },
+  ): Promise<void> {
+    await llamarRpc(
+      'api_registrar_pago_patrulla_externa',
+      {
+        p_patrulla_id: patrullaId,
+        p_monto: pago.monto,
+        p_metodo_pago: pago.metodo_pago ?? 'EFECTIVO',
+        p_fecha_pago: pago.fecha_pago ?? null,
+        p_comprobante_url: pago.comprobante_pago ?? null,
+        p_comprobante_nombre: pago.comprobante_nombre ?? null,
+        p_notas: pago.notas ?? null,
+      },
+      'No se pudo registrar el pago',
+    );
+  },
+
+  /** Anula un pago registrado por error (queda en la auditoría). */
+  async eliminarPagoPatrulla(pagoId: string): Promise<void> {
+    await llamarRpc('api_eliminar_pago_patrulla_externa', { p_pago_id: pagoId }, 'No se pudo anular el pago');
   },
 
   /** "Buscar o crear": si ya existe la misma Región + Numeral, devuelve ese. */
