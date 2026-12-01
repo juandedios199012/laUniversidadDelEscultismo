@@ -48,7 +48,7 @@ export const participanteExternoSchema = z.object({
   dni: z
     .string()
     .trim()
-    .regex(/^\d{8}$/, 'El DNI debe tener 8 dígitos'),
+    .regex(/^\d{8,12}$/, 'El documento debe tener de 8 a 12 dígitos'),
   // Vacío → undefined, para no convertirlo en 0 y mostrar "Ingresa la edad".
   edad: z.preprocess(
     (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),

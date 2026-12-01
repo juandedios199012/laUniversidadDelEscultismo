@@ -55,7 +55,7 @@ const INTEGRANTE_VACIO: IntegranteInput = {
 /**
  * Grilla compartida por el encabezado y cada fila (escritorio).
  * Columnas: # | Nombres | Apellidos | DNI | Edad | Código | Contacto | Número | 🗑
- * Anchos proporcionales al dato esperado (DNI 8 dígitos, Edad 2, etc.).
+ * Anchos proporcionales al dato esperado (DNI 8 a 12 dígitos, Edad 2, etc.).
  */
 const GRILLA_FILA =
   'md:grid-cols-[1.75rem_minmax(7rem,1.2fr)_minmax(7rem,1.2fr)_6.5rem_3.5rem_7.5rem_minmax(9rem,1.5fr)_8.5rem_2.25rem]';
@@ -73,7 +73,7 @@ interface Columna {
 const COLUMNAS: Columna[] = [
   { campo: 'nombres', label: 'Nombres', obligatorio: true, props: { maxLength: 100 } },
   { campo: 'apellidos', label: 'Apellidos', obligatorio: true, props: { maxLength: 100 } },
-  { campo: 'dni', label: 'DNI', obligatorio: true, props: { maxLength: 8, inputMode: 'numeric', placeholder: '8 dígitos' } },
+  { campo: 'dni', label: 'DNI', obligatorio: true, props: { maxLength: 12, inputMode: 'numeric', placeholder: '8 a 12 dígitos' } },
   // Texto numérico (sin flechas ▲▼, que no sirven para edades y cambian con la rueda del mouse)
   { campo: 'edad', label: 'Edad', obligatorio: true, props: { maxLength: 2, inputMode: 'numeric' } },
   { campo: 'codigo_asociado', label: 'Código Asociado', obligatorio: false, props: { maxLength: 20, className: 'uppercase' } },

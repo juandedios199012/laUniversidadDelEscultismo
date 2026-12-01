@@ -178,8 +178,8 @@ const ParticipanteExternoDialog: React.FC<Props> = ({
               <Input
                 id="pext-dni"
                 inputMode="numeric"
-                maxLength={8}
-                placeholder="8 dígitos"
+                maxLength={12}
+                placeholder="8 a 12 dígitos"
                 aria-invalid={!!errors.dni}
                 {...register('dni')}
               />
