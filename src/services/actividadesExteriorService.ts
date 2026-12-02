@@ -1435,24 +1435,27 @@ export class ActividadesExteriorService {
   }
 
   /**
-   * Registra el puntaje de todas las patrullas para UN bloque en una sola
-   * llamada (mismo patrón que ProgramaSemanalService.registrarPuntajesMasivo).
+   * Forma de puntuar "manual": registra los puntajes de varias patrullas en
+   * UN bloque, en una sola llamada. Se guarda por patrulla (las que no vienen
+   * no se tocan). puntaje null = la patrulla no jugó: quita su resultado.
+   * La BD valida permiso, rango (0–1000) y que la patrulla sea de la actividad.
    */
   static async registrarPuntajesMasivoBloque(
     bloqueId: string,
-    puntajes: Array<{ patrulla_actividad_id: string; puntaje: number; observaciones?: string }>,
-    registradoPor?: string
-  ): Promise<{ puntajes_registrados: number }> {
+    puntajes: Array<{ patrulla_actividad_id: string; puntaje: number | null; observaciones?: string }>,
+  ): Promise<{ puntajes_registrados: number; puntajes_quitados: number }> {
     const { data, error } = await supabase.rpc('api_registrar_puntajes_masivo_bloque', {
       p_bloque_id: bloqueId,
       p_puntajes: puntajes,
-      p_registrado_por: registradoPor || null,
     });
 
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al registrar puntajes');
+    if (error) throw new Error('No se pudieron guardar los puntajes');
+    if (!data?.success) throw new Error(data?.error || 'No se pudieron guardar los puntajes');
 
-    return { puntajes_registrados: data.puntajes_registrados };
+    return {
+      puntajes_registrados: data.puntajes_registrados ?? 0,
+      puntajes_quitados: data.puntajes_quitados ?? 0,
+    };
   }
 
   /**

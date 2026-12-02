@@ -9,8 +9,8 @@ import {
   SubcamposService,
   type ConfigSubcampos,
   type ModoSubcampos,
-  type ModoPuntaje,
 } from '@/services/subcamposService';
+import type { ModoPuntaje } from '@/modules/puntajes';
 
 const INICIAL: ConfigSubcampos = {
   modo: 'PATRULLAS',

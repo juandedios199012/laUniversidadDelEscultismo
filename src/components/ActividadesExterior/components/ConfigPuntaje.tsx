@@ -3,40 +3,23 @@
  *  - Manual: se escriben los puntos de cada patrulla.
  *  - Por puesto: se marcan puestos y cada puesto da los puntos configurados
  *    aquí (de 1 a 4 puestos; vacío = ese puesto no se usa).
- * Reglas iguales a la BD (_puntos_por_puesto_validos): enteros 0–1000,
- * sin huecos y de mayor a menor (1° ≥ 2° ≥ …).
+ * Las reglas de validación viven en @/modules/puntajes (espejo de la BD).
  */
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MAX_PUESTOS, type ModoPuntaje } from '@/services/subcamposService';
+import {
+  LISTA_ESTRATEGIAS,
+  MAX_PUESTOS,
+  validarPuntosPorPuesto,
+  type ModoPuntaje,
+} from '@/modules/puntajes';
 
 interface Props {
   modo: ModoPuntaje;
   puntosPorPuesto: number[] | null;
   puedeEditar: boolean;
   onGuardar: (modo: ModoPuntaje, puntosPorPuesto?: number[]) => Promise<boolean>;
-}
-
-const OPCIONES: { valor: ModoPuntaje; titulo: string; detalle: string }[] = [
-  { valor: 'MANUAL', titulo: 'Manual', detalle: 'Se escriben los puntos de cada patrulla en cada juego' },
-  { valor: 'POR_PUESTO', titulo: 'Por puesto', detalle: 'Se marca el puesto de cada patrulla; cada puesto da los puntos configurados' },
-];
-
-/** Valida y convierte los campos (texto) a la lista de puntos. Devuelve error o la lista. */
-function leerPuntos(valores: string[]): { error?: string; puntos?: number[] } {
-  const usados = valores.map((v) => v.trim());
-  const ultimo = usados.reduce((idx, v, i) => (v !== '' ? i : idx), -1);
-  if (ultimo < 0) return { error: 'Indica al menos los puntos del 1° puesto' };
-  const puntos: number[] = [];
-  for (let i = 0; i <= ultimo; i++) {
-    if (usados[i] === '') return { error: `Falta el ${i + 1}° puesto (no puede haber huecos)` };
-    const n = Number(usados[i]);
-    if (!Number.isInteger(n) || n < 0 || n > 1000) return { error: `El ${i + 1}° puesto debe ser un entero entre 0 y 1000` };
-    if (i > 0 && n > puntos[i - 1]) return { error: `El ${i + 1}° puesto no puede dar más puntos que el ${i}°` };
-    puntos.push(n);
-  }
-  return { puntos };
 }
 
 export function ConfigPuntaje({ modo, puntosPorPuesto, puedeEditar, onGuardar }: Props) {
@@ -50,7 +33,7 @@ export function ConfigPuntaje({ modo, puntosPorPuesto, puedeEditar, onGuardar }:
     setValores(Array.from({ length: MAX_PUESTOS }, (_, i) => (puntosPorPuesto?.[i] ?? '').toString()));
   }, [modo, puntosPorPuesto]);
 
-  const lectura = leerPuntos(valores);
+  const lectura = validarPuntosPorPuesto(valores);
   const sinCambios =
     modoSel === modo &&
     (modoSel === 'MANUAL' || JSON.stringify(lectura.puntos ?? null) === JSON.stringify(puntosPorPuesto ?? null));
@@ -70,16 +53,16 @@ export function ConfigPuntaje({ modo, puntosPorPuesto, puedeEditar, onGuardar }:
     <div className="space-y-3">
       <p className="text-sm font-medium">¿Cómo se puntúan los juegos de esta actividad?</p>
       <div role="radiogroup" aria-label="Forma de puntuar" className="grid grid-cols-1 md:grid-cols-2 gap-2">
-        {OPCIONES.map((op) => {
-          const activo = modoSel === op.valor;
+        {LISTA_ESTRATEGIAS.map((op) => {
+          const activo = modoSel === op.modo;
           return (
             <button
-              key={op.valor}
+              key={op.modo}
               type="button"
               role="radio"
               aria-checked={activo}
               disabled={!puedeEditar}
-              onClick={() => setModoSel(op.valor)}
+              onClick={() => setModoSel(op.modo)}
               className={`text-left rounded-lg border p-3 transition-colors disabled:cursor-not-allowed ${
                 activo ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'
               }`}

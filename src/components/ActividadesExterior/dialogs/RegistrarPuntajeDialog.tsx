@@ -2,11 +2,13 @@
  * Registrar Puntaje Dialog — resultado de UN juego (bloque) por patrulla.
  *
  * Según la forma de puntuar de la actividad:
- *  - MANUAL:     tabla patrulla + puntaje (0-100) + observaciones.
+ *  - MANUAL:     puntaje (0–1000) + observaciones. Vacío = la patrulla no
+ *                jugó (no se guarda), que es distinto de jugar y sacar 0.
  *  - POR_PUESTO: botones de puesto por patrulla; los puntos de cada puesto
  *                vienen de la configuración de la actividad. Ningún puesto
  *                es obligatorio; sin huecos (1° y 3° sin 2°); empates
  *                permitidos. Tocar el puesto elegido lo desmarca.
+ * Las reglas comunes están en @/modules/puntajes; la BD las vuelve a validar.
  */
 import React, { useEffect, useState, useCallback } from 'react';
 import { Trophy, AlertCircle, Loader2 } from 'lucide-react';
@@ -21,24 +23,26 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ActividadesExteriorService, PatrullaActividad } from '@/services/actividadesExteriorService';
-import type { ModoPuntaje } from '@/services/subcamposService';
-import { puestosFaltantes } from '@/utils/puntajes';
+import {
+  ESTRATEGIAS,
+  PUNTAJE_MAX,
+  SelectorPuesto,
+  leerPuntajeManual,
+  puestosFaltantes,
+  puntosDePuesto,
+  type ModoPuntaje,
+} from '@/modules/puntajes';
 import { toast } from 'sonner';
 
-const COLOR_PUESTO: Record<number, string> = {
-  1: 'bg-yellow-400 border-yellow-500 text-white',
-  2: 'bg-gray-400 border-gray-500 text-white',
-  3: 'bg-orange-400 border-orange-500 text-white',
-  4: 'bg-blue-500 border-blue-600 text-white',
-};
-
-interface PuntajePatrulla {
-  patrulla_actividad_id: string;
-  puntaje: number;
+interface ResultadoPatrulla {
+  /** Modo manual: lo escrito (vacío = no jugó). */
+  texto: string;
   observaciones: string;
-  /** Forma "por puesto": puesto 1..4 (undefined = sin puesto). */
+  /** Modo por puesto: 1..4 (undefined = sin puesto). */
   puesto?: number;
 }
+
+const VACIO: ResultadoPatrulla = { texto: '', observaciones: '' };
 
 interface RegistrarPuntajeDialogProps {
   open: boolean;
@@ -63,8 +67,9 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
   puntosPorPuesto,
 }) => {
   const porPuesto = modoPuntaje === 'POR_PUESTO' && !!puntosPorPuesto?.length;
+  const estrategia = ESTRATEGIAS[porPuesto ? 'POR_PUESTO' : 'MANUAL'];
   const [patrullas, setPatrullas] = useState<PatrullaActividad[]>([]);
-  const [puntajes, setPuntajes] = useState<Map<string, PuntajePatrulla>>(new Map());
+  const [resultados, setResultados] = useState<Map<string, ResultadoPatrulla>>(new Map());
   const [loading, setLoading] = useState(true);
   const [guardando, setGuardando] = useState(false);
 
@@ -82,17 +87,17 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
         ),
       );
 
-      const mapa = new Map<string, PuntajePatrulla>();
+      const mapa = new Map<string, ResultadoPatrulla>();
       patrullasData.forEach((p) => {
         const existente = puntajesData.find((pu) => pu.patrulla_actividad_id === p.id);
         mapa.set(p.id, {
-          patrulla_actividad_id: p.id,
-          puntaje: existente?.puntaje || 0,
+          // Sin fila = no jugó: el campo queda vacío, no en 0
+          texto: existente ? String(existente.puntaje ?? 0) : '',
           observaciones: existente?.observaciones || '',
           puesto: existente?.puesto ?? undefined,
         });
       });
-      setPuntajes(mapa);
+      setResultados(mapa);
     } catch (error) {
       console.error('Error cargando patrullas/puntajes:', error);
       toast.error('Error al cargar patrullas y puntajes');
@@ -105,97 +110,99 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
     if (open) cargarDatos();
   }, [open, cargarDatos]);
 
-  const actualizarPuntaje = (patrullaId: string, campo: 'puntaje' | 'observaciones', valor: string) => {
-    setPuntajes((prev) => {
+  const actualizar = (patrullaId: string, cambios: Partial<ResultadoPatrulla>) =>
+    setResultados((prev) => {
       const nuevo = new Map(prev);
-      const actual = nuevo.get(patrullaId) || { patrulla_actividad_id: patrullaId, puntaje: 0, observaciones: '' };
-      nuevo.set(patrullaId, {
-        ...actual,
-        [campo]: campo === 'puntaje' ? (parseInt(valor, 10) || 0) : valor,
-      });
+      nuevo.set(patrullaId, { ...(nuevo.get(patrullaId) ?? VACIO), ...cambios });
       return nuevo;
     });
-  };
 
-  const total = Array.from(puntajes.values()).reduce((sum, p) => sum + p.puntaje, 0);
+  // ---- Forma manual ----
+  const lecturas = new Map(
+    Array.from(resultados.entries()).map(([id, r]) => [id, leerPuntajeManual(r.texto)]),
+  );
+  const conErrores = Array.from(lecturas.values()).filter((l) => l.error).length;
+  const jugaron = Array.from(lecturas.values()).filter((l) => l.valor !== null);
+  const totalManual = jugaron.reduce((sum, l) => sum + (l.valor ?? 0), 0);
 
   // ---- Forma "por puesto" ----
-  const marcarPuesto = (patrullaId: string, puesto: number) =>
-    setPuntajes((prev) => {
-      const nuevo = new Map(prev);
-      const actual = nuevo.get(patrullaId) || { patrulla_actividad_id: patrullaId, puntaje: 0, observaciones: '' };
-      // Tocar el puesto ya elegido lo desmarca
-      nuevo.set(patrullaId, { ...actual, puesto: actual.puesto === puesto ? undefined : puesto });
-      return nuevo;
-    });
-  const conPuesto = Array.from(puntajes.values()).filter((p) => p.puesto);
+  const conPuesto = Array.from(resultados.entries()).filter(([, r]) => r.puesto);
   // Sin huecos: 1°,1°,2° es válido (empate); 1° y 3° sin 2° no
-  const faltantes = puestosFaltantes(conPuesto.map((p) => p.puesto as number));
-  const puntosDe = (puesto?: number) => (puesto ? puntosPorPuesto?.[puesto - 1] ?? 0 : 0);
-  const totalPorPuesto = conPuesto.reduce((sum, p) => sum + puntosDe(p.puesto), 0);
+  const faltantes = puestosFaltantes(conPuesto.map(([, r]) => r.puesto as number));
+  const puntosDe = (puesto?: number) => puntosDePuesto(puntosPorPuesto, puesto);
+  const totalPorPuesto = conPuesto.reduce((sum, [, r]) => sum + puntosDe(r.puesto), 0);
   const puestosVisibles = Math.min(puntosPorPuesto?.length ?? 0, patrullas.length);
 
   const guardarPuestos = async () => {
-    if (faltantes.length > 0) {
+    const r = await ActividadesExteriorService.registrarPuestosBloque(
+      bloqueId,
+      conPuesto.map(([id, res]) => ({
+        patrulla_actividad_id: id,
+        puesto: res.puesto as number,
+        observaciones: res.observaciones,
+      })),
+    );
+    toast.success(r.registrados === 0 ? 'Resultado del juego borrado' : `Resultado guardado (${r.registrados} patrulla(s))`);
+  };
+
+  const guardarManual = async () => {
+    // Se envían todas: las vacías (null) quitan un resultado anterior
+    const r = await ActividadesExteriorService.registrarPuntajesMasivoBloque(
+      bloqueId,
+      Array.from(resultados.entries()).map(([id, res]) => ({
+        patrulla_actividad_id: id,
+        puntaje: lecturas.get(id)?.valor ?? null,
+        observaciones: res.observaciones,
+      })),
+    );
+    const partes = [`${r.puntajes_registrados} guardado(s)`];
+    if (r.puntajes_quitados) partes.push(`${r.puntajes_quitados} quitado(s)`);
+    toast.success(`Puntajes: ${partes.join(', ')}`);
+  };
+
+  const guardar = async () => {
+    if (porPuesto && faltantes.length > 0) {
       toast.error(`Falta el ${faltantes.join('°, ')}° puesto: no puede haber huecos`);
+      return;
+    }
+    if (!porPuesto && conErrores > 0) {
+      toast.error('Corrige los puntajes marcados');
       return;
     }
     setGuardando(true);
     try {
-      const r = await ActividadesExteriorService.registrarPuestosBloque(
-        bloqueId,
-        conPuesto.map((p) => ({ patrulla_actividad_id: p.patrulla_actividad_id, puesto: p.puesto as number, observaciones: p.observaciones })),
-      );
-      toast.success(r.registrados === 0 ? 'Resultado del juego borrado' : `Resultado guardado (${r.registrados} patrulla(s))`);
+      await (porPuesto ? guardarPuestos() : guardarManual());
       onOpenChange(false);
       onSuccess();
     } catch (error) {
-      toast.error((error as Error).message);
+      toast.error((error as Error).message || 'No se pudo guardar');
     } finally {
       setGuardando(false);
     }
   };
 
-  const guardar = async () => {
-    if (porPuesto) return guardarPuestos();
-    setGuardando(true);
-    try {
-      const resultado = await ActividadesExteriorService.registrarPuntajesMasivoBloque(
-        bloqueId,
-        Array.from(puntajes.values()),
-      );
-      toast.success(`${resultado.puntajes_registrados} puntaje(s) guardado(s)`);
-      onOpenChange(false);
-      onSuccess();
-    } catch (error) {
-      console.error('Error registrando puntajes:', error);
-      toast.error('Error al registrar puntajes');
-    } finally {
-      setGuardando(false);
-    }
-  };
+  const invalido = porPuesto ? faltantes.length > 0 : conErrores > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-yellow-500" />
-            {porPuesto ? 'Puestos del juego' : 'Puntajes por Patrulla'}
+            <Trophy className="h-5 w-5 text-yellow-500" aria-hidden="true" />
+            {estrategia.tituloRegistro}
           </DialogTitle>
           <DialogDescription>
-            {bloqueNombre}
-            {porPuesto && ' · Marca el puesto de las patrullas que compitieron. Sin puesto = 0 puntos.'}
+            {bloqueNombre} · {estrategia.ayudaRegistro}
           </DialogDescription>
         </DialogHeader>
 
         {loading ? (
-          <div className="flex items-center justify-center py-12">
+          <div className="flex items-center justify-center py-12" role="status" aria-label="Cargando">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : patrullas.length === 0 ? (
           <div className="text-center py-8 px-4">
-            <AlertCircle className="h-10 w-10 text-yellow-500 mx-auto mb-3" />
+            <AlertCircle className="h-10 w-10 text-yellow-500 mx-auto mb-3" aria-hidden="true" />
             <p className="font-medium">No hay patrullas en esta actividad</p>
             <p className="text-sm text-muted-foreground">
               Crea patrullas para esta actividad desde la pestaña "Patrullas".
@@ -203,26 +210,29 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="border rounded-lg overflow-hidden">
+            <div className="border rounded-lg overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50">
                   <tr>
-                    <th className="px-4 py-2 text-left font-medium">Patrulla</th>
-                    <th className={`px-4 py-2 text-left font-medium ${porPuesto ? '' : 'w-28'}`}>
+                    <th scope="col" className="px-4 py-2 text-left font-medium">Patrulla</th>
+                    <th scope="col" className={`px-4 py-2 text-left font-medium ${porPuesto ? '' : 'w-32'}`}>
                       {porPuesto ? 'Puesto' : 'Puntaje'}
                     </th>
-                    <th className="px-4 py-2 text-left font-medium">Observaciones</th>
+                    <th scope="col" className="px-4 py-2 text-left font-medium">Observaciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {patrullas.map((patrulla) => {
-                    const puntaje = puntajes.get(patrulla.id);
+                    const res = resultados.get(patrulla.id) ?? VACIO;
+                    const lectura = lecturas.get(patrulla.id);
+                    const idError = `error-puntaje-${patrulla.id}`;
                     return (
                       <tr key={patrulla.id}>
-                        <td className="px-4 py-2">
+                        <th scope="row" className="px-4 py-2 text-left font-normal">
                           <div className="flex items-center gap-2">
                             <span
-                              className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs"
+                              aria-hidden="true"
+                              className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs shrink-0"
                               style={{ backgroundColor: patrulla.color || '#6B7280' }}
                             >
                               {patrulla.icono || patrulla.nombre.charAt(0)}
@@ -235,47 +245,40 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                               )}
                             </span>
                           </div>
-                        </td>
+                        </th>
                         <td className="px-4 py-2">
                           {porPuesto ? (
-                            <div className="flex items-center gap-1.5" role="radiogroup" aria-label={`Puesto de ${patrulla.nombre}`}>
-                              {Array.from({ length: puestosVisibles }, (_, i) => i + 1).map((n) => {
-                                const activo = puntaje?.puesto === n;
-                                return (
-                                  <button
-                                    key={n}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={activo}
-                                    onClick={() => marcarPuesto(patrulla.id, n)}
-                                    title={`${n}° puesto · ${puntosDe(n)} pts`}
-                                    className={`w-9 h-9 rounded-full text-sm font-bold border-2 transition-colors ${
-                                      activo ? COLOR_PUESTO[n] : 'bg-white border-gray-300 text-gray-600 hover:border-gray-400'
-                                    }`}
-                                  >
-                                    {n}°
-                                  </button>
-                                );
-                              })}
-                              {puntaje?.puesto && (
-                                <span className="ml-1 text-sm font-semibold">{puntosDe(puntaje.puesto)} pts</span>
-                              )}
-                            </div>
-                          ) : (
-                            <Input
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={puntaje?.puntaje || 0}
-                              onChange={(e) => actualizarPuntaje(patrulla.id, 'puntaje', e.target.value)}
-                              className="text-center font-semibold"
+                            <SelectorPuesto
+                              cantidad={puestosVisibles}
+                              valor={res.puesto}
+                              onCambiar={(puesto) => actualizar(patrulla.id, { puesto })}
+                              etiqueta={patrulla.nombre}
+                              puntosDe={puntosDe}
                             />
+                          ) : (
+                            <>
+                              <Input
+                                inputMode="numeric"
+                                maxLength={String(PUNTAJE_MAX).length}
+                                placeholder="No jugó"
+                                aria-label={`Puntaje de ${patrulla.nombre}`}
+                                aria-invalid={!!lectura?.error}
+                                aria-describedby={lectura?.error ? idError : undefined}
+                                value={res.texto}
+                                onChange={(e) => actualizar(patrulla.id, { texto: e.target.value })}
+                                className={`text-center font-semibold ${lectura?.error ? 'border-red-500' : ''}`}
+                              />
+                              {lectura?.error && (
+                                <p id={idError} className="mt-1 text-xs text-red-600">{lectura.error}</p>
+                              )}
+                            </>
                           )}
                         </td>
                         <td className="px-4 py-2">
                           <Input
-                            value={puntaje?.observaciones || ''}
-                            onChange={(e) => actualizarPuntaje(patrulla.id, 'observaciones', e.target.value)}
+                            aria-label={`Observaciones de ${patrulla.nombre}`}
+                            value={res.observaciones}
+                            onChange={(e) => actualizar(patrulla.id, { observaciones: e.target.value })}
                             placeholder="Opcional..."
                           />
                         </td>
@@ -285,18 +288,19 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                 </tbody>
                 <tfoot className="bg-muted/30">
                   <tr>
-                    <td className="px-4 py-2 font-bold">TOTAL</td>
-                    <td className={`px-4 py-2 font-bold ${porPuesto ? '' : 'text-center'}`}>
-                      {porPuesto ? `${totalPorPuesto} pts · ${conPuesto.length} con puesto` : total}
+                    <th scope="row" className="px-4 py-2 text-left font-bold">TOTAL</th>
+                    <td colSpan={2} className="px-4 py-2 font-bold" aria-live="polite">
+                      {porPuesto
+                        ? `${totalPorPuesto} pts · ${conPuesto.length} con puesto`
+                        : `${totalManual} pts · ${jugaron.length} de ${patrullas.length} jugaron`}
                     </td>
-                    <td />
                   </tr>
                 </tfoot>
               </table>
             </div>
             {porPuesto && faltantes.length > 0 && (
               <p className="text-sm text-amber-600 flex items-center gap-1" role="alert">
-                <AlertCircle className="h-4 w-4" />
+                <AlertCircle className="h-4 w-4" aria-hidden="true" />
                 Falta el {faltantes.join('°, ')}° puesto: después de un empate sigue el puesto siguiente (1°, 1°, 2°).
               </p>
             )}
@@ -307,12 +311,8 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button
-            type="button"
-            onClick={guardar}
-            disabled={guardando || patrullas.length === 0 || (porPuesto && faltantes.length > 0)}
-          >
-            {guardando ? 'Guardando...' : porPuesto ? 'Guardar resultado' : 'Guardar Puntajes'}
+          <Button type="button" onClick={guardar} disabled={guardando || patrullas.length === 0 || invalido}>
+            {guardando ? 'Guardando...' : 'Guardar resultado'}
           </Button>
         </DialogFooter>
       </DialogContent>

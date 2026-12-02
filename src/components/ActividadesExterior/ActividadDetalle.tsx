@@ -83,8 +83,8 @@ import ReportesTab from './components/ReportesTab';
 import ParticipantesExternosCard from './components/ParticipantesExternosCard';
 import { useParticipantesExternos } from './hooks/useParticipantesExternos';
 import { useConfigSubcampos } from './hooks/useConfigSubcampos';
-import RankingSubcampos from './components/RankingSubcampos';
-import { ConfigPuntaje } from './components/ConfigPuntaje';
+import PuntajesTab from './components/PuntajesTab';
+import { ListaRanking, agruparRanking } from '@/modules/puntajes';
 import { MenuAsignar } from './components/MenuAsignar';
 import { moverDePatrulla, totalesPagosExternos } from '@/services/participantesExternosService';
 
@@ -326,23 +326,6 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
     }
   };
 
-  // Handler para eliminar puntaje
-  const handleEliminarPuntaje = async (puntajeId: string) => {
-    if (!puedeEliminar('actividades_exterior')) {
-      toast.error('No tienes permiso para eliminar puntajes');
-      return;
-    }
-    if (confirm('¿Eliminar este puntaje?')) {
-      try {
-        await ActividadesExteriorService.eliminarPuntaje(puntajeId);
-        toast.success('Puntaje eliminado');
-        cargarActividad();
-      } catch (error: any) {
-        toast.error(error.message || 'Error al eliminar');
-      }
-    }
-  };
-
   useEffect(() => {
     cargarActividad();
   }, [actividadId]);
@@ -449,17 +432,8 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
     return Math.max(1, Math.ceil((fin.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24)) + 1);
   })();
 
-  // Ranking de puntajes
-  const rankingAgrupado = actividad.puntajes.reduce((acc, p) => {
-    if (!acc[p.patrulla_actividad_id]) {
-      acc[p.patrulla_actividad_id] = { nombre: p.patrulla_nombre, total: 0 };
-    }
-    acc[p.patrulla_actividad_id].total += p.puntaje;
-    return acc;
-  }, {} as Record<string, { nombre: string; total: number }>);
-
-  const rankingSorted = Object.entries(rankingAgrupado)
-    .sort(([, a], [, b]) => b.total - a.total);
+  // Ranking de puntajes (núcleo compartido: @/modules/puntajes)
+  const ranking = agruparRanking(actividad.puntajes);
 
   // Staff por persona (nombre + grupo) para mostrar jefes de juego
   const staffPorPersona = new Map(actividad.staff.map((st) => [st.persona_id, st]));
@@ -869,33 +843,16 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
             </Card>
 
             {/* Ranking rápido */}
-            {rankingSorted.length > 0 && (
+            {ranking.length > 0 && (
               <Card>
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center gap-2">
-                    <Award className="h-5 w-5 text-yellow-500" />
+                    <Award className="h-5 w-5 text-yellow-500" aria-hidden="true" />
                     Ranking de Patrullas
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    {rankingSorted.slice(0, 5).map(([id, data], index) => (
-                      <div key={id} className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${
-                          index === 0 ? 'bg-yellow-100 text-yellow-700' :
-                          index === 1 ? 'bg-gray-200 text-gray-700' :
-                          index === 2 ? 'bg-orange-100 text-orange-700' :
-                          'bg-muted text-muted-foreground'
-                        }`}>
-                          {index + 1}
-                        </div>
-                        <div className="flex-1">
-                          <p className="font-medium">{data.nombre}{etiquetaGrupoRanking(id)}</p>
-                        </div>
-                        <p className="font-bold">{data.total} pts</p>
-                      </div>
-                    ))}
-                  </div>
+                  <ListaRanking filas={ranking} limite={5} variante="compacta" detalle={etiquetaGrupoRanking} />
                 </CardContent>
               </Card>
             )}
@@ -1689,107 +1646,15 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
 
         {/* Tab Puntajes */}
         <TabsContent value="puntajes">
-          {/* Forma de puntuar los juegos de esta actividad */}
-          <div className="mb-6">
-            <ConfigPuntaje
-              modo={configSubcampos.modoPuntaje}
-              puntosPorPuesto={configSubcampos.puntosPorPuesto}
-              puedeEditar={puedeEditar('actividades_exterior')}
-              onGuardar={async (modo, puntos) => {
-                const ok = await configSubcampos.configurarPuntaje(modo, puntos);
-                if (ok) cargarActividad(); // los resultados se recalculan en la BD
-                return ok;
-              }}
-            />
-          </div>
-          {configSubcampos.subcampos.length > 0 && (
-            <div className="mb-6">
-              <RankingSubcampos
-                actividadId={actividad.id}
-                modo={configSubcampos.modo}
-                puntajes={actividad.puntajes}
-                asignaciones={configSubcampos.subcampoDeJuego}
-              />
-            </div>
-          )}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Award className="h-5 w-5 text-yellow-500" />
-                  Ranking de Patrullas
-                </CardTitle>
-                <CardDescription>
-                  Registra puntajes desde el bloque correspondiente en la pestaña "Programa".
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {rankingSorted.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">
-                    No hay puntajes registrados
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    {rankingSorted.map(([id, data], index) => (
-                      <div key={id} className="flex items-center gap-4 p-3 bg-muted/50 rounded-lg">
-                        <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl font-bold ${
-                          index === 0 ? 'bg-yellow-100 text-yellow-700' :
-                          index === 1 ? 'bg-gray-200 text-gray-700' :
-                          index === 2 ? 'bg-orange-100 text-orange-700' :
-                          'bg-muted text-muted-foreground'
-                        }`}>
-                          {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : index + 1}
-                        </div>
-                        <div className="flex-1">
-                          <p className="font-semibold">{data.nombre}{etiquetaGrupoRanking(id)}</p>
-                        </div>
-                        <p className="text-2xl font-bold">{data.total}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Historial de Puntajes</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {actividad.puntajes.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">
-                    No hay puntajes registrados
-                  </p>
-                ) : (
-                  <div className="space-y-2 max-h-[400px] overflow-y-auto">
-                    {actividad.puntajes.map(p => (
-                      <div key={p.id} className="flex items-center justify-between p-2 border-b group">
-                        <div>
-                          <p className="font-medium">{p.patrulla_nombre}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {p.observaciones || p.bloque_nombre || 'Sin detalle'}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant={p.puntaje > 0 ? 'default' : 'destructive'}>
-                            {p.puntaje > 0 ? '+' : ''}{p.puntaje}
-                          </Badge>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-destructive hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={() => handleEliminarPuntaje(p.id)}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          <PuntajesTab
+            actividadId={actividad.id}
+            puntajes={actividad.puntajes}
+            configSubcampos={configSubcampos}
+            puedeConfigurar={puedeEditar('actividades_exterior')}
+            puedeEliminar={puedeEliminar('actividades_exterior')}
+            onCambio={cargarActividad}
+            detallePatrulla={etiquetaGrupoRanking}
+          />
         </TabsContent>
 
         {/* Tab Reportes */}

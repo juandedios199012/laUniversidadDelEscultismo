@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { Trophy, Save, X, AlertCircle, CheckCircle } from 'lucide-react';
 import ProgramaSemanalService from '../../services/programaSemanalService';
 import {
-  CONFIG_PUNTAJES_DEFAULT, escalaPuestos, puntajePorPuesto, puestosFaltantes,
+  CONFIG_PUNTAJES_DEFAULT, escalaPuestos, puntajePorPuesto,
 } from '../../utils/puntajes';
+import { puestosFaltantes } from '@/modules/puntajes';
 
 interface Patrulla {
   id: string;

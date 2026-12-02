@@ -9,19 +9,9 @@
  * El sub campo de cada puntaje lo deduce la BD según el modo.
  */
 import { supabase } from '@/lib/supabase';
+import type { ModoPuntaje } from '@/modules/puntajes';
 
 export type ModoSubcampos = 'PATRULLAS' | 'JUEGOS';
-
-/**
- * Forma de puntuar los juegos de una actividad:
- *  - MANUAL:     se escriben los puntos de cada patrulla.
- *  - POR_PUESTO: se marcan puestos y cada puesto da los puntos configurados
- *                en `puntosPorPuesto` (p. ej. [1, 0, 0, 0] o [100, 75, 50, 25]).
- */
-export type ModoPuntaje = 'MANUAL' | 'POR_PUESTO';
-
-/** Máximo de puestos configurables por juego. */
-export const MAX_PUESTOS = 4;
 
 export interface SubcampoBasico {
   id: string;

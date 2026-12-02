@@ -7,7 +7,8 @@ import { ProgramaSemanalService } from '../../services/programaSemanalService';
 import { ActividadesExteriorService } from '../../services/actividadesExteriorService';
 import { formatFechaLocal } from '../../utils/dateUtils';
 import { usePermissions } from '../../contexts/PermissionsContext';
-import { CONFIG_PUNTAJES_DEFAULT, formatPuntos, puntajePorPuesto, puestosFaltantes } from '../../utils/puntajes';
+import { CONFIG_PUNTAJES_DEFAULT, formatPuntos, puntajePorPuesto } from '../../utils/puntajes';
+import { puestosFaltantes } from '@/modules/puntajes';
 
 // Mismo catálogo que usa Programa Semanal (web) — dirigentes.unidad es
 // texto libre, se normaliza contra esto antes de filtrar.

@@ -5,6 +5,8 @@
  * - fn_puntaje_por_puesto         → puntajePorPuesto
  * - vista_puntaje_asistencia_programa → calcularPuntajeAsistencia
  * Se usa solo para previsualizar; el valor oficial siempre es el de la BD.
+ * Las reglas comunes a todos los módulos (p. ej. puestosFaltantes) están en
+ * @/modules/puntajes.
  */
 
 export interface ConfigPuntajesRama {
@@ -49,16 +51,6 @@ export function calcularPuntajeAsistencia(
 /** 87.5 → "87.5", 100 → "100" */
 export function formatPuntos(valor: number): string {
   return Number.isInteger(valor) ? String(valor) : valor.toFixed(2).replace(/0$/, '');
-}
-
-/**
- * Puestos que faltan para que la lista sea consecutiva desde 1°.
- * 1°, 1°, 2° es válido (empate); 1°, 1°, 3° no: falta el 2°.
- */
-export function puestosFaltantes(puestos: number[]): number[] {
-  const usados = new Set(puestos);
-  const max = Math.max(0, ...usados);
-  return Array.from({ length: max }, (_, i) => i + 1).filter(n => !usados.has(n));
 }
 
 /** Escala completa para N patrullas, p. ej. 4 → [100, 80, 60, 40] */
