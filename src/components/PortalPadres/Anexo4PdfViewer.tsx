@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, Loader2, AlertCircle } from 'lucide-react';
 import type { ActividadHijo } from '@/services/portalPadresService';
 import type { ConfigAnexo4 } from '@/services/configAnexo4Service';
+import { cargarPdfjs } from '@/lib/pdfjs';
 
 interface Anexo4PdfViewerProps {
   actividad: ActividadHijo;
@@ -17,10 +18,7 @@ interface Anexo4PdfViewerProps {
 }
 
 async function renderizarPaginas(blob: Blob, contenedor: HTMLDivElement, cancelado: () => boolean) {
-  const pdfjs = await import('pdfjs-dist');
-  const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-
+  const pdfjs = await cargarPdfjs();
   const doc = await pdfjs.getDocument({ data: await blob.arrayBuffer() }).promise;
   const ancho = contenedor.parentElement?.clientWidth || 600;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
