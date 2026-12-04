@@ -12,32 +12,40 @@ import {
   type AmbitoCategoria,
   type CategoriaItem,
 } from '../../services/rubrosService';
-import { CatalogoSimpleConfig, type DatosGuardar } from './CatalogoSimpleConfig';
+import { CatalogoSimpleConfig, type CampoCatalogo, type DatosGuardar } from './CatalogoSimpleConfig';
 
-const aItem = (c: CategoriaItem) => ({ ...c, grupo_id: c.rubro_id, grupo_nombre: c.rubro_nombre ?? null });
+// Declaraciones estables (fuera del componente): no provocan recargas en cada render
+const CAMPOS: CampoCatalogo<CategoriaItem>[] = [
+  {
+    clave: 'rubro_id',
+    etiqueta: 'Rubro',
+    tipo: 'select',
+    obligatorio: true,
+    opciones: () =>
+      RubrosService.listar(false).then((rubros) =>
+        rubros.map((r) => ({ value: r.id, label: `${r.icono ? `${r.icono} ` : ''}${r.descripcion}${r.activo ? '' : ' (inactivo)'}`, activo: r.activo }))),
+    valor: (item) => item?.rubro_id ?? '',
+    columna: (item) => item.rubro_nombre ?? '',
+  },
+];
 
-// Funciones estables (fuera del componente): no provocan recargas en cada render
-const CONFIG: Record<AmbitoCategoria, {
-  titulo: string;
-  placeholder: string;
-  listar: () => Promise<ReturnType<typeof aItem>[]>;
-  guardar: (d: DatosGuardar) => ReturnType<typeof CategoriasItemService.guardar>;
-}> = {
+const guardarEn = (ambito: AmbitoCategoria) => (d: DatosGuardar) =>
+  CategoriasItemService.guardar(ambito, { ...d, grupo_id: d.campos.rubro_id as string });
+
+const CONFIG: Record<AmbitoCategoria, { titulo: string; placeholder: string; listar: () => Promise<CategoriaItem[]>; guardar: (d: DatosGuardar) => ReturnType<typeof CategoriasItemService.guardar> }> = {
   LOGISTICA: {
     titulo: 'Categorías de Logística',
     placeholder: 'Ej: Carpas, Cocina, Iluminación...',
-    listar: () => CategoriasItemService.listar('LOGISTICA').then((l) => l.map(aItem)),
-    guardar: (d) => CategoriasItemService.guardar('LOGISTICA', d),
+    listar: () => CategoriasItemService.listar('LOGISTICA'),
+    guardar: guardarEn('LOGISTICA'),
   },
   MATERIAL: {
     titulo: 'Categorías de Materiales',
     placeholder: 'Ej: Papelería, Premios, Decoración...',
-    listar: () => CategoriasItemService.listar('MATERIAL').then((l) => l.map(aItem)),
-    guardar: (d) => CategoriasItemService.guardar('MATERIAL', d),
+    listar: () => CategoriasItemService.listar('MATERIAL'),
+    guardar: guardarEn('MATERIAL'),
   },
 };
-
-const GRUPO_RUBRO = { etiqueta: 'Rubro', listarOpciones: () => RubrosService.listar(false) };
 
 const CategoriasItemAireLibre: React.FC = () => {
   const [ambito, setAmbito] = useState<AmbitoCategoria>('LOGISTICA');
@@ -45,7 +53,7 @@ const CategoriasItemAireLibre: React.FC = () => {
 
   return (
     <div>
-      <div className="max-w-3xl mx-auto px-6 pt-6">
+      <div className="max-w-4xl mx-auto px-6 pt-6">
         <Tabs value={ambito} onValueChange={(v) => setAmbito(v as AmbitoCategoria)}>
           <TabsList aria-label="Tipo de ítem">
             <TabsTrigger value="LOGISTICA">Logística</TabsTrigger>
@@ -61,7 +69,7 @@ const CategoriasItemAireLibre: React.FC = () => {
         nombreItem="categoría"
         femenino
         conIcono
-        grupo={GRUPO_RUBRO}
+        campos={CAMPOS}
         placeholder={c.placeholder}
         ayudaActivo="Solo las categorías activas se ofrecen al agregar ítems; los ítems antiguos conservan la suya."
         listar={c.listar}

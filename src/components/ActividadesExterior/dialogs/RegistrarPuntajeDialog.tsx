@@ -44,6 +44,12 @@ interface ResultadoPatrulla {
 
 const VACIO: ResultadoPatrulla = { texto: '', observaciones: '' };
 
+/** Patrullas del grupo propio no tienen grupo_nombre (grupo_scout_id NULL). */
+const GRUPO_PROPIO = 'Nuestro grupo';
+const grupoDe = (p: PatrullaActividad) => p.grupo_nombre || GRUPO_PROPIO;
+/** "Cóndores (Grupo Scout Santa Rosa)": nombre único aunque se repita entre grupos. */
+const nombreCompleto = (p: PatrullaActividad) => `${p.nombre} (${grupoDe(p)})`;
+
 interface RegistrarPuntajeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -80,7 +86,7 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
         ActividadesExteriorService.listarPatrullasActividad(actividadId),
         ActividadesExteriorService.obtenerPuntajesBloque(bloqueId),
       ]);
-      // Primero las patrullas del grupo, luego las externas agrupadas por grupo scout
+      // Primero las del grupo propio, luego las externas agrupadas por grupo scout
       setPatrullas(
         [...patrullasData].sort((a, b) =>
           (a.grupo_nombre ?? '').localeCompare(b.grupo_nombre ?? '') || a.nombre.localeCompare(b.nombre),
@@ -222,12 +228,22 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {patrullas.map((patrulla) => {
+                  {patrullas.map((patrulla, i) => {
                     const res = resultados.get(patrulla.id) ?? VACIO;
                     const lectura = lecturas.get(patrulla.id);
                     const idError = `error-puntaje-${patrulla.id}`;
+                    // Encabezado al empezar cada grupo: distingue patrullas con el mismo nombre
+                    const nuevoGrupo = i === 0 || grupoDe(patrullas[i - 1]) !== grupoDe(patrulla);
                     return (
-                      <tr key={patrulla.id}>
+                      <React.Fragment key={patrulla.id}>
+                      {nuevoGrupo && (
+                        <tr className="bg-muted/40">
+                          <th colSpan={3} scope="colgroup" className="px-4 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            {grupoDe(patrulla)}
+                          </th>
+                        </tr>
+                      )}
+                      <tr>
                         <th scope="row" className="px-4 py-2 text-left font-normal">
                           <div className="flex items-center gap-2">
                             <span
@@ -239,10 +255,8 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                             </span>
                             <span className="font-medium">
                               {patrulla.nombre}
-                              {/* Grupo de las patrullas externas: distingue "Cóndores" de dos grupos */}
-                              {patrulla.grupo_nombre && (
-                                <span className="block text-xs font-normal text-muted-foreground">{patrulla.grupo_nombre}</span>
-                              )}
+                              {/* El grupo ya está en el encabezado; aquí solo para lectores de pantalla */}
+                              <span className="sr-only"> ({grupoDe(patrulla)})</span>
                             </span>
                           </div>
                         </th>
@@ -252,7 +266,7 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                               cantidad={puestosVisibles}
                               valor={res.puesto}
                               onCambiar={(puesto) => actualizar(patrulla.id, { puesto })}
-                              etiqueta={patrulla.nombre}
+                              etiqueta={nombreCompleto(patrulla)}
                               puntosDe={puntosDe}
                             />
                           ) : (
@@ -261,7 +275,7 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                                 inputMode="numeric"
                                 maxLength={String(PUNTAJE_MAX).length}
                                 placeholder="No jugó"
-                                aria-label={`Puntaje de ${patrulla.nombre}`}
+                                aria-label={`Puntaje de ${nombreCompleto(patrulla)}`}
                                 aria-invalid={!!lectura?.error}
                                 aria-describedby={lectura?.error ? idError : undefined}
                                 value={res.texto}
@@ -276,13 +290,14 @@ const RegistrarPuntajeDialog: React.FC<RegistrarPuntajeDialogProps> = ({
                         </td>
                         <td className="px-4 py-2">
                           <Input
-                            aria-label={`Observaciones de ${patrulla.nombre}`}
+                            aria-label={`Observaciones de ${nombreCompleto(patrulla)}`}
                             value={res.observaciones}
                             onChange={(e) => actualizar(patrulla.id, { observaciones: e.target.value })}
                             placeholder="Opcional..."
                           />
                         </td>
                       </tr>
+                      </React.Fragment>
                     );
                   })}
                 </tbody>

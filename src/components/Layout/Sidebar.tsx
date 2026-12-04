@@ -100,6 +100,8 @@ const menuGroups: MenuGroup[] = [
       { id: 'config-puntos-encuentro-aire-libre', label: 'Puntos de Encuentro', icon: MapPin, gradient: 'from-green-500 to-teal-500', modulo: 'actividades_exterior' },
       { id: 'config-rubros-aire-libre', label: 'Rubros', icon: Wallet, gradient: 'from-green-500 to-teal-500', modulo: 'actividades_exterior' },
       { id: 'config-categorias-item-aire-libre', label: 'Categorías de Ítems', icon: Tags, gradient: 'from-green-500 to-teal-500', modulo: 'actividades_exterior' },
+      { id: 'config-modalidades-aire-libre', label: 'Modalidades', icon: Handshake, gradient: 'from-green-500 to-teal-500', modulo: 'actividades_exterior' },
+      { id: 'config-origenes-ingreso-aire-libre', label: 'Orígenes de Ingreso', icon: Wallet, gradient: 'from-green-500 to-teal-500', modulo: 'actividades_exterior' },
       { id: 'config-textos-anexo4', label: 'Textos Anexo 4', icon: FileSignature, gradient: 'from-green-500 to-teal-500', modulo: 'actividades_exterior' },
       { id: 'mapas',               label: 'Mapas',       icon: Map,            gradient: 'from-emerald-500 to-teal-500', modulo: 'mapas'               },
     ],

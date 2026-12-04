@@ -20,7 +20,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import type { CajaActividad, FondoActividad } from '@/services/finanzasActividadService';
 import { FinanzasActividadService } from '@/services/finanzasActividadService';
-import { ORIGENES_FONDO } from '@/utils/origenesFondo';
 import { formatMonto } from '@/utils/formatoMoneda';
 import { formatearFecha } from '@/utils/dateUtils';
 
@@ -106,14 +105,13 @@ const IngresosActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onRe
                 </thead>
                 <tbody>
                   {fondos.map((f) => {
-                    const def = ORIGENES_FONDO[f.origen];
                     const estado = f.prestamo ? ESTADO_PRESTAMO[f.prestamo.estado] : null;
                     const puedeDevolver = puedeGestionar && !!f.prestamo && f.prestamo.saldo_pendiente > 0;
                     const tieneDevoluciones = !!f.prestamo && f.prestamo.devoluciones.length > 0;
                     return (
                       <tr key={f.id} className="border-b align-top">
                         <td className="py-2 px-2 whitespace-nowrap">{formatearFecha(f.fecha, { day: '2-digit', month: 'short' })}</td>
-                        <td className="py-2 px-2 whitespace-nowrap">{def.emoji} {def.etiqueta}</td>
+                        <td className="py-2 px-2 whitespace-nowrap">{f.origen_icono ? `${f.origen_icono} ` : ''}{f.origen_nombre}</td>
                         <td className="py-2 px-2">
                           <p className="font-medium">{f.concepto}</p>
                           {f.contraparte && <p className="text-xs text-muted-foreground">{f.contraparte}</p>}

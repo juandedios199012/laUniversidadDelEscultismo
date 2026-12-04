@@ -172,11 +172,12 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
       setImportando(true);
       const result = await ActividadesExteriorService.importarPatrullasSistema(actividadId);
       
-      if (result.cantidad > 0) {
-        toast.success(`Se importaron ${result.cantidad} patrulla(s) del grupo`);
-      } else {
-        toast.info('Todas las patrullas del grupo ya estaban en la actividad');
-      }
+      const partes = [
+        result.cantidad > 0 && `${result.cantidad} importada(s)`,
+        result.enlazadas > 0 && `${result.enlazadas} enlazada(s) a su patrulla del grupo`,
+      ].filter(Boolean);
+      if (partes.length > 0) toast.success(`Patrullas: ${partes.join(' · ')}`);
+      else toast.info('Todas las patrullas del grupo ya estaban en la actividad');
       // Siempre se recarga: la lista refleja lo que hay en la BD aunque el conteo falle
       onRefresh();
     } catch (error) {

@@ -8,6 +8,8 @@ import TiposActividadAireLibre from './components/Configuracion/TiposActividadAi
 import PuntosEncuentroAireLibre from './components/Configuracion/PuntosEncuentroAireLibre';
 import RubrosAireLibre from './components/Configuracion/RubrosAireLibre';
 import CategoriasItemAireLibre from './components/Configuracion/CategoriasItemAireLibre';
+import OrigenesIngresoAireLibre from './components/Configuracion/OrigenesIngresoAireLibre';
+import ModalidadesAireLibre from './components/Configuracion/ModalidadesAireLibre';
 import Aprobadores from './components/Aprobadores/Aprobadores';
 import TextosAnexo4 from './components/Configuracion/TextosAnexo4';
 import ConceptosFinanzas from './components/Configuracion/ConceptosFinanzas';
@@ -143,6 +145,10 @@ function AppContent() {
         return <RubrosAireLibre />;
       case 'config-categorias-item-aire-libre':
         return <CategoriasItemAireLibre />;
+      case 'config-origenes-ingreso-aire-libre':
+        return <OrigenesIngresoAireLibre />;
+      case 'config-modalidades-aire-libre':
+        return <ModalidadesAireLibre />;
       case 'aprobadores':
         return <Aprobadores />;
       case 'config-textos-anexo4':

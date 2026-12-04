@@ -19,7 +19,6 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { METODOS_PAGO, type MetodoPago } from '@/services/finanzasService';
 import { FinanzasActividadService, type FondoActividad } from '@/services/finanzasActividadService';
-import { ORIGENES_FONDO } from '@/utils/origenesFondo';
 import { getFechaActual } from '@/utils/dateUtils';
 import { formatMonto } from '@/utils/formatoMoneda';
 
@@ -82,7 +81,7 @@ const DevolverFondoDialog: React.FC<Props> = ({ fondo, saldoCaja, onOpenChange, 
       <DialogContent className="sm:max-w-md">
         <form onSubmit={guardar} noValidate>
           <DialogHeader>
-            <DialogTitle>Devolver {fondo ? ORIGENES_FONDO[fondo.origen].etiqueta.toLowerCase() : ''}</DialogTitle>
+            <DialogTitle>Devolver {fondo?.origen_nombre.toLowerCase() ?? ''}</DialogTitle>
             <DialogDescription>
               {fondo?.contraparte ? `A ${fondo.contraparte}. ` : ''}Falta devolver <strong>{formatMonto(pendiente)}</strong>.
             </DialogDescription>

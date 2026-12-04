@@ -3,7 +3,6 @@
  * Maneja campamentos, caminatas, excursiones con programas completos
  */
 
-import type { Modalidad } from '@/utils/modalidadesObtencion';
 import { supabase } from '@/lib/supabase';
 
 // ============= TIPOS =============
@@ -634,8 +633,8 @@ export interface DetallePresupuestoItem {
 // ============= INTERFACES MATERIALES BLOQUE =============
 
 export type EstadoMaterial = 'PENDIENTE' | 'EN_INVENTARIO' | 'COTIZADO' | 'COMPRADO' | 'ASIGNADO';
-/** Modalidad de un material (sin Alquiler). Definición única en utils/modalidadesObtencion.ts */
-export type FuenteMaterial = Exclude<Modalidad, 'ALQUILER'>;
+/** Código de la modalidad del material (catálogo: Configuración > Modalidades). */
+export type FuenteMaterial = string;
 /** Código de una categoría del catálogo (Configuración > Categorías de Ítems). */
 export type CategoriaMaterial = string;
 
@@ -680,8 +679,8 @@ export interface NuevoMaterialBloque {
 // ============= INTERFACES LOGÍSTICA =============
 
 export type EstadoLogistica = 'PENDIENTE' | 'CONFIRMADO' | 'EN_LUGAR' | 'DEVUELTO' | 'NO_DISPONIBLE';
-/** Modalidad de un ítem de logística. Definición única en utils/modalidadesObtencion.ts */
-export type TipoCostoLogistica = Modalidad;
+/** Código de la modalidad del ítem (catálogo: Configuración > Modalidades). */
+export type TipoCostoLogistica = string;
 /** OBSOLETA (198): columna sin uso, la reemplaza tipo_costo. */
 export type FuenteLogistica = string;
 /** Código de una categoría del catálogo (Configuración > Categorías de Ítems). */
@@ -3048,7 +3047,12 @@ export class ActividadesExteriorService {
   /**
    * Importar patrullas del sistema a la actividad
    */
-  static async importarPatrullasSistema(actividadId: string): Promise<{ cantidad: number }> {
+  /**
+   * Importa las patrullas del grupo a la actividad (migración 202): compara por
+   * enlace, así reimportar nunca duplica. `enlazadas` = patrullas que ya estaban
+   * con el mismo nombre y ahora quedaron vinculadas a la del grupo.
+   */
+  static async importarPatrullasSistema(actividadId: string): Promise<{ cantidad: number; enlazadas: number }> {
     const { data, error } = await supabase.rpc('api_importar_patrullas_sistema', {
       p_actividad_id: actividadId,
     });
@@ -3056,8 +3060,7 @@ export class ActividadesExteriorService {
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || 'Error al importar patrullas');
 
-    // La BD responde { importadas: n } (migraciones 73 y 196)
-    return { cantidad: Number(data.importadas ?? 0) };
+    return { cantidad: Number(data.importadas ?? 0), enlazadas: Number(data.enlazadas ?? 0) };
   }
 
   /**

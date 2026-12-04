@@ -333,9 +333,7 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
         (acc, p) => acc + (p.monto_a_pagar ?? actividad.costo_por_participante ?? 0), 0,
       ) + totalesExternos.esperado,
       recaudado: participantes.reduce((acc, p) => acc + (p.monto_pagado || 0), 0) + totalesExternos.recaudado,
-      capital: caja
-        ? caja.ingresos.adelantos + caja.ingresos.prestamos + caja.ingresos.donaciones + caja.ingresos.otros
-        : 0,
+      capital: caja?.ingresos.capital ?? 0,
       devoluciones: caja?.devoluciones ?? 0,
       porDevolver: caja?.por_devolver.total ?? 0,
       totalEstimado: detalle.reduce((acc, it) => acc + (Number(it.subtotal_estimado) || 0), 0),

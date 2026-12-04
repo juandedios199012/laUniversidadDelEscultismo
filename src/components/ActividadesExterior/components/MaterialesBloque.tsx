@@ -64,7 +64,8 @@ import {
   EstadoMaterial,
 } from '@/services/actividadesExteriorService';
 import { CategoriasItemService, opcionesConActual, type CategoriaItem } from '@/services/rubrosService';
-import { costoItem, definicionModalidad, modalidadesPara, normalizarModalidad, requierePrecio } from '@/utils/modalidadesObtencion';
+import { costoItem, requierePrecio } from '@/utils/modalidadesObtencion';
+import { ModalidadesService, modalidadDe, type Modalidad } from '@/services/modalidadesService';
 
 // Schema de validación
 const materialSchema = z.object({
@@ -109,6 +110,15 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
       .then(setCategorias)
       .catch(() => toast.error('No se pudieron cargar las categorías de materiales'));
   }, []);
+
+  // Modalidades configurables (Configuración > Modalidades); su cobro define precio/días
+  const [modalidades, setModalidades] = useState<Modalidad[]>([]);
+  useEffect(() => {
+    ModalidadesService.listar('MATERIAL')
+      .then(setModalidades)
+      .catch(() => toast.error('No se pudieron cargar las modalidades'));
+  }, []);
+  const cobroDe = (codigo?: string | null) => modalidadDe(modalidades, codigo)?.cobro;
   const infoCategoria = (codigo?: string | null) => categorias.find((c) => c.codigo === codigo);
 
   // Form para agregar material
@@ -160,8 +170,8 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
         unidad: data.unidad,
         cantidad: data.cantidad,
         // Préstamo / Inventario / Donación no cuestan: no se guarda un precio oculto
-        precio_unitario: requierePrecio(data.fuente) ? data.precio_unitario : 0,
-        fuente: normalizarModalidad(data.fuente) as MaterialBloque['fuente'],
+        precio_unitario: requierePrecio(cobroDe(data.fuente)) ? data.precio_unitario : 0,
+        fuente: data.fuente,
         descripcion: data.descripcion,
         proveedor: data.proveedor,
         es_consumible: data.es_consumible,
@@ -199,7 +209,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
         unidad: editingData.unidad,
         cantidad: editingData.cantidad,
         precio_unitario: editingData.precio_unitario,
-        fuente: editingData.fuente ? (normalizarModalidad(editingData.fuente) as MaterialBloque['fuente']) : undefined,
+        fuente: editingData.fuente ? (editingData.fuente) : undefined,
         descripcion: editingData.descripcion,
         proveedor: editingData.proveedor,
         es_consumible: editingData.es_consumible,
@@ -335,8 +345,8 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                   </TableCell>
                   <TableCell className="text-center">
                     <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
-                      <span aria-hidden="true">{definicionModalidad(material.fuente).emoji}</span>
-                      <span>{definicionModalidad(material.fuente).etiqueta}</span>
+                      <span aria-hidden="true">{modalidadDe(modalidades, material.fuente)?.icono}</span>
+                      <span>{(modalidadDe(modalidades, material.fuente)?.descripcion ?? material.fuente)}</span>
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
@@ -534,9 +544,9 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {modalidadesPara('MATERIAL').map((m) => (
-                            <SelectItem key={m.valor} value={m.valor}>
-                              {m.emoji} {m.etiqueta}
+                          {opcionesConActual(modalidades, (m) => m.codigo === field.value).map((m) => (
+                            <SelectItem key={m.id} value={m.codigo}>
+                              {m.icono ? `${m.icono} ` : ''}{m.descripcion}{m.activo ? '' : ' (inactiva)'}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -595,7 +605,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
               </div>
 
               {/* Precio (solo si la modalidad tiene costo) */}
-              {requierePrecio(form.watch('fuente')) && (
+              {requierePrecio(cobroDe(form.watch('fuente'))) && (
                 <FormField
                   control={form.control}
                   name="precio_unitario"
@@ -623,11 +633,11 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
               )}
 
               {/* Subtotal calculado */}
-              {requierePrecio(form.watch('fuente')) && (
+              {requierePrecio(cobroDe(form.watch('fuente'))) && (
                 <div className="bg-muted/50 rounded-lg p-3 flex items-center justify-between" aria-live="polite">
                   <span className="text-sm text-muted-foreground">Subtotal:</span>
                   <span className="font-bold text-lg">
-                    {formatMonto(costoItem(form.watch('fuente'), form.watch('cantidad'), form.watch('precio_unitario')))}
+                    {formatMonto(costoItem(cobroDe(form.watch('fuente')), form.watch('cantidad'), form.watch('precio_unitario')))}
                   </span>
                 </div>
               )}

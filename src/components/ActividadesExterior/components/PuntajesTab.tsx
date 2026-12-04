@@ -125,7 +125,10 @@ export default function PuntajesTab({
                 {puntajes.map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-2 p-2 border-b">
                     <div className="min-w-0">
-                      <p className="font-medium truncate">{p.patrulla_nombre}</p>
+                      <p className="font-medium truncate">
+                        {p.patrulla_nombre}
+                        {detallePatrulla?.(p.patrulla_actividad_id)}
+                      </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {[p.bloque_nombre, p.observaciones].filter(Boolean).join(' · ') || 'Sin detalle'}
                       </p>

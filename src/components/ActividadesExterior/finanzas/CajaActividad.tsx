@@ -8,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import type { CajaActividad as Caja, FondoActividad } from '@/services/finanzasActividadService';
-import { ORIGENES_FONDO } from '@/utils/origenesFondo';
 import { formatMonto } from '@/utils/formatoMoneda';
 
 interface Props {
@@ -79,10 +78,10 @@ const CajaActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onDevolv
             <p className="text-xs font-medium uppercase text-muted-foreground">Ingresos</p>
             <Linea etiqueta="Cuotas de scouts" monto={ingresos.cuotas_scouts} />
             <Linea etiqueta="Cuotas de patrullas externas" monto={ingresos.cuotas_externas} />
-            <Linea etiqueta={`${ORIGENES_FONDO.ADELANTO_TESORERIA.emoji} Adelantos de tesorería`} monto={ingresos.adelantos} />
-            <Linea etiqueta={`${ORIGENES_FONDO.PRESTAMO.emoji} Préstamos`} monto={ingresos.prestamos} />
-            <Linea etiqueta={`${ORIGENES_FONDO.DONACION.emoji} Donaciones`} monto={ingresos.donaciones} />
-            <Linea etiqueta={`${ORIGENES_FONDO.OTROS.emoji} Otros ingresos`} monto={ingresos.otros} />
+            {/* Capital por origen (catálogo configurable) */}
+            {ingresos.capital_por_origen.map((o) => (
+              <Linea key={o.id ?? o.nombre} etiqueta={`${o.icono ? `${o.icono} ` : ''}${o.nombre}`} monto={Number(o.monto)} />
+            ))}
             <p className="text-xs font-medium uppercase text-muted-foreground pt-2">Gastos</p>
             <Linea etiqueta="Compras directas" monto={gastos.compras} />
             <Linea etiqueta="Ítems comprados (Menú, Materiales, Logística)" monto={gastos.items} />
@@ -113,7 +112,7 @@ const CajaActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onDevolv
                   <li key={f.id} className="flex items-center justify-between gap-2 rounded-md border p-2">
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">
-                        {ORIGENES_FONDO[f.origen].emoji} {f.contraparte || ORIGENES_FONDO[f.origen].etiqueta}
+                        {f.origen_icono ? `${f.origen_icono} ` : ''}{f.contraparte || f.origen_nombre}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         Falta {formatMonto(f.prestamo!.saldo_pendiente)} de {formatMonto(f.monto)}

@@ -1,19 +1,17 @@
 /**
- * Pantalla genérica de Configuración para catálogos simples
- * (descripción + activo, y opcionalmente un ícono): Tipos de Actividad,
- * Tipos de Costo, Categorías de Compra…
+ * Pantalla genérica de Configuración para catálogos: descripción + activo,
+ * ícono opcional y CAMPOS EXTRA declarativos (selector o casillas).
  *
- * Antes cada catálogo copiaba ~280 líneas iguales; ahora cada uno es una
- * configuración de este componente (DRY). Para un catálogo nuevo basta con
- * pasarle sus textos y sus 3 funciones (listar, guardar, eliminar).
- * Opcional: `grupo` agrega un campo "pertenece a…" (p. ej. el rubro de una
- * categoría de ítem) sin cambiar los catálogos que no lo usan.
+ * Cada catálogo es una configuración de este componente (DRY): Tipos de
+ * Actividad, Rubros, Categorías de Ítems, Orígenes de ingreso, Modalidades…
+ * Un catálogo nuevo solo declara sus textos, sus campos y sus 3 funciones
+ * (listar, guardar, eliminar): el componente no conoce su dominio (OCP).
  *
  * Accesibilidad: diálogos con foco atrapado y Escape (Radix), etiquetas
  * asociadas a cada campo, botones de ícono con nombre accesible y avisos
  * anunciados (role="status"/"alert").
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Edit2, Plus, Trash2, X, type LucideIcon } from 'lucide-react';
 import {
   Dialog,
@@ -36,13 +34,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export interface ItemCatalogo {
   id: string;
@@ -50,16 +42,36 @@ export interface ItemCatalogo {
   activo: boolean;
   total_uso?: number;
   icono?: string | null;
-  /** Solo con `grupo`: id y nombre del elemento al que pertenece. */
-  grupo_id?: string | null;
-  grupo_nombre?: string | null;
 }
 
-export interface OpcionGrupo {
-  id: string;
-  descripcion: string;
-  icono?: string | null;
-  activo: boolean;
+export interface OpcionCampo {
+  value: string;
+  label: string;
+  /** Opciones inactivas solo se muestran si ya son el valor actual. */
+  activo?: boolean;
+}
+
+export type ValorCampo = string | string[];
+export type ValoresCampos = Record<string, ValorCampo>;
+
+/** Campo extra de un catálogo (declarativo). */
+export interface CampoCatalogo<T extends ItemCatalogo> {
+  clave: string;
+  etiqueta: string;
+  /** select = una opción · casillas = varias */
+  tipo: 'select' | 'casillas';
+  /** Opciones fijas o cargadas (p. ej. los rubros). */
+  opciones: OpcionCampo[] | (() => Promise<OpcionCampo[]>);
+  obligatorio?: boolean;
+  /** Valor al editar el item (o por defecto al crear, con item = null). */
+  valor: (item: T | null) => ValorCampo;
+  /** Texto de la columna en la tabla (sin esto, no hay columna). */
+  columna?: (item: T) => string;
+  /** Mostrar solo según los demás valores (p. ej. categoría si es INGRESO). */
+  visible?: (valores: ValoresCampos) => boolean;
+  /** No editable (p. ej. el comportamiento de algo que ya está en uso). */
+  bloqueado?: (item: T | null) => boolean;
+  ayuda?: string;
 }
 
 export interface DatosGuardar {
@@ -67,7 +79,8 @@ export interface DatosGuardar {
   descripcion: string;
   activo: boolean;
   icono?: string | null;
-  grupo_id?: string | null;
+  /** Valores de los campos extra (solo los visibles). */
+  campos: ValoresCampos;
 }
 
 export interface ResultadoOperacion {
@@ -77,28 +90,23 @@ export interface ResultadoOperacion {
 }
 
 export interface CatalogoSimpleProps<T extends ItemCatalogo> {
-  /** Título de la pantalla, p. ej. "Tipos de Costo". */
   titulo: string;
-  /** Explicación bajo el título. */
   descripcion: string;
   Icono: LucideIcon;
-  /** Nombre de UN elemento en minúscula, p. ej. "tipo de costo". */
+  /** Nombre de UN elemento en minúscula, p. ej. "rubro". */
   nombreItem: string;
-  /** Género gramatical del elemento, para "Nuevo/Nueva". */
   femenino?: boolean;
   placeholder: string;
-  /** Texto junto a la casilla "Activo". */
   ayudaActivo: string;
-  /** Muestra la columna y el campo de ícono (emoji). */
   conIcono?: boolean;
-  /** Campo obligatorio "pertenece a…" (p. ej. Rubro). */
-  grupo?: { etiqueta: string; listarOpciones: () => Promise<OpcionGrupo[]> };
+  campos?: CampoCatalogo<T>[];
   listar: () => Promise<T[]>;
   guardar: (datos: DatosGuardar) => Promise<ResultadoOperacion>;
   eliminar: (id: string) => Promise<ResultadoOperacion>;
 }
 
 const capitalizar = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const vacio = (v: ValorCampo | undefined) => (Array.isArray(v) ? v.length === 0 : !v);
 
 // ---------------------------------------------------------------------------
 // Diálogo crear / editar
@@ -107,16 +115,17 @@ interface EditorProps<T extends ItemCatalogo> {
   item: T | null;
   abierto: boolean;
   config: CatalogoSimpleProps<T>;
-  opcionesGrupo: OpcionGrupo[];
+  opciones: Record<string, OpcionCampo[]>;
   onCerrar: () => void;
   onGuardado: (mensaje: string) => void;
 }
 
-function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opcionesGrupo, onCerrar, onGuardado }: EditorProps<T>) {
+function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opciones, onCerrar, onGuardado }: EditorProps<T>) {
+  const campos = config.campos ?? [];
   const [descripcion, setDescripcion] = useState('');
   const [icono, setIcono] = useState('');
-  const [grupoId, setGrupoId] = useState('');
   const [activo, setActivo] = useState(true);
+  const [valores, setValores] = useState<ValoresCampos>({});
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const esEdicion = !!item;
@@ -126,21 +135,20 @@ function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opcionesGru
     if (!abierto) return;
     setDescripcion(item?.descripcion ?? '');
     setIcono(item?.icono ?? '');
-    setGrupoId(item?.grupo_id ?? '');
     setActivo(item?.activo ?? true);
+    setValores(Object.fromEntries(campos.map((c) => [c.clave, c.valor(item)])));
     setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto, item]);
+
+  const visibles = campos.filter((c) => !c.visible || c.visible(valores));
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (descripcion.trim().length < 2) {
-      setError('La descripción debe tener al menos 2 caracteres');
-      return;
-    }
-    if (config.grupo && !grupoId) {
-      setError(`Elige ${config.grupo.etiqueta.toLowerCase()}`);
-      return;
-    }
+    if (descripcion.trim().length < 2) return setError('La descripción debe tener al menos 2 caracteres');
+    const falta = visibles.find((c) => c.obligatorio && vacio(valores[c.clave]));
+    if (falta) return setError(`Completa "${falta.etiqueta}"`);
+
     setGuardando(true);
     setError(null);
     try {
@@ -149,7 +157,7 @@ function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opcionesGru
         descripcion: descripcion.trim(),
         activo,
         ...(config.conIcono ? { icono: icono.trim() } : {}),
-        ...(config.grupo ? { grupo_id: grupoId } : {}),
+        campos: Object.fromEntries(visibles.map((c) => [c.clave, valores[c.clave]])),
       });
       if (!r.success) throw new Error(r.error || 'No se pudo guardar');
       onGuardado(esEdicion ? 'Cambios guardados' : `${capitalizar(config.nombreItem)} creado${config.femenino ? 'a' : ''}`);
@@ -160,9 +168,70 @@ function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opcionesGru
     }
   };
 
+  const renderCampo = (c: CampoCatalogo<T>) => {
+    const id = `catalogo-${c.clave}`;
+    const bloqueado = c.bloqueado?.(item) ?? false;
+    const valor = valores[c.clave];
+    const lista = (opciones[c.clave] ?? []).filter((o) =>
+      o.activo !== false || (Array.isArray(valor) ? valor.includes(o.value) : o.value === valor));
+
+    if (c.tipo === 'casillas') {
+      const marcados = Array.isArray(valor) ? valor : [];
+      return (
+        <fieldset key={c.clave} className="space-y-1" disabled={bloqueado}>
+          <legend className="text-sm font-medium">{c.etiqueta}{c.obligatorio && ' *'}</legend>
+          <div className="flex flex-wrap gap-4">
+            {lista.map((o) => (
+              <label key={o.value} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={marcados.includes(o.value)}
+                  onChange={(e) => setValores((v) => ({
+                    ...v,
+                    [c.clave]: e.target.checked ? [...marcados, o.value] : marcados.filter((x) => x !== o.value),
+                  }))}
+                />
+                {o.label}
+              </label>
+            ))}
+          </div>
+          {c.ayuda && <p className="text-xs text-muted-foreground">{c.ayuda}</p>}
+        </fieldset>
+      );
+    }
+
+    return (
+      <div key={c.clave} className="space-y-1">
+        <Label htmlFor={id}>{c.etiqueta}{c.obligatorio && ' *'}</Label>
+        <Select
+          value={typeof valor === 'string' ? valor : ''}
+          onValueChange={(v) => setValores((prev) => ({ ...prev, [c.clave]: v }))}
+          disabled={bloqueado}
+        >
+          <SelectTrigger id={id} aria-describedby={c.ayuda || bloqueado ? `${id}-ayuda` : undefined}>
+            <SelectValue placeholder="Seleccionar" />
+          </SelectTrigger>
+          <SelectContent>
+            {lista.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {(c.ayuda || bloqueado) && (
+          <p id={`${id}-ayuda`} className="text-xs text-muted-foreground">
+            {bloqueado ? 'Ya está en uso: no se puede cambiar. Crea uno nuevo si necesitas otro.' : c.ayuda}
+          </p>
+        )}
+      </div>
+    );
+  };
+
   return (
     <Dialog open={abierto} onOpenChange={(o) => !o && !guardando && onCerrar()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <form onSubmit={guardar} noValidate>
           <DialogHeader>
             <DialogTitle>{esEdicion ? `Editar ${config.nombreItem}` : `${nuevo} ${config.nombreItem}`}</DialogTitle>
@@ -198,35 +267,10 @@ function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opcionesGru
               </div>
             )}
 
-            {config.grupo && (
-              <div className="space-y-1">
-                <Label htmlFor="catalogo-grupo">{config.grupo.etiqueta} *</Label>
-                <Select value={grupoId} onValueChange={setGrupoId}>
-                  <SelectTrigger id="catalogo-grupo">
-                    <SelectValue placeholder="Seleccionar" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {/* Activos + el actual aunque esté inactivo */}
-                    {opcionesGrupo
-                      .filter((o) => o.activo || o.id === item?.grupo_id)
-                      .map((o) => (
-                        <SelectItem key={o.id} value={o.id}>
-                          {o.icono ? `${o.icono} ` : ''}{o.descripcion}{o.activo ? '' : ' (inactivo)'}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            {visibles.map(renderCampo)}
 
             <div className="flex items-center gap-2 rounded-lg border p-3">
-              <input
-                id="catalogo-activo"
-                type="checkbox"
-                checked={activo}
-                onChange={(e) => setActivo(e.target.checked)}
-                className="h-4 w-4"
-              />
+              <input id="catalogo-activo" type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} className="h-4 w-4" />
               <Label htmlFor="catalogo-activo" className="font-normal">Activo</Label>
             </div>
 
@@ -238,9 +282,7 @@ function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opcionesGru
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onCerrar} disabled={guardando}>
-              Cancelar
-            </Button>
+            <Button type="button" variant="outline" onClick={onCerrar} disabled={guardando}>Cancelar</Button>
             <Button type="submit" disabled={guardando}>
               {guardando ? 'Guardando…' : esEdicion ? 'Guardar cambios' : 'Crear'}
             </Button>
@@ -255,29 +297,32 @@ function EditorItem<T extends ItemCatalogo>({ item, abierto, config, opcionesGru
 // Pantalla
 // ---------------------------------------------------------------------------
 export function CatalogoSimpleConfig<T extends ItemCatalogo>(config: CatalogoSimpleProps<T>) {
-  const { titulo, descripcion, Icono, nombreItem, femenino, conIcono, grupo, listar, eliminar } = config;
+  const { titulo, descripcion, Icono, nombreItem, femenino, conIcono, campos, listar, eliminar } = config;
   const [items, setItems] = useState<T[]>([]);
+  const [opciones, setOpciones] = useState<Record<string, OpcionCampo[]>>({});
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ abierto: boolean; item: T | null }>({ abierto: false, item: null });
   const [porEliminar, setPorEliminar] = useState<T | null>(null);
-  const [opcionesGrupo, setOpcionesGrupo] = useState<OpcionGrupo[]>([]);
-  const listarGrupo = grupo?.listarOpciones;
+  const columnas = useMemo(() => (campos ?? []).filter((c) => c.columna), [campos]);
 
   const cargar = useCallback(async () => {
     setCargando(true);
     setError(null);
     try {
-      const [datos, opciones] = await Promise.all([listar(), listarGrupo ? listarGrupo() : Promise.resolve([])]);
+      const [datos, listasOpciones] = await Promise.all([
+        listar(),
+        Promise.all((campos ?? []).map(async (c) => [c.clave, typeof c.opciones === 'function' ? await c.opciones() : c.opciones] as const)),
+      ]);
       setItems(datos);
-      setOpcionesGrupo(opciones);
+      setOpciones(Object.fromEntries(listasOpciones));
     } catch (err) {
       setError((err as Error).message || 'Error inesperado');
     } finally {
       setCargando(false);
     }
-  }, [listar, listarGrupo]);
+  }, [listar, campos]);
 
   useEffect(() => {
     cargar();
@@ -307,7 +352,7 @@ export function CatalogoSimpleConfig<T extends ItemCatalogo>(config: CatalogoSim
   const nuevo = femenino ? 'Nueva' : 'Nuevo';
 
   return (
-    <div className="max-w-3xl mx-auto p-6 space-y-6">
+    <div className="max-w-4xl mx-auto p-6 space-y-6">
       <div className="flex items-center gap-3">
         <div className="p-2 bg-green-100 rounded-lg" aria-hidden="true">
           <Icono className="h-6 w-6 text-green-600" />
@@ -360,7 +405,7 @@ export function CatalogoSimpleConfig<T extends ItemCatalogo>(config: CatalogoSim
                 <tr className="text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50">
                   {conIcono && <th scope="col" className="text-center py-2 px-4 w-16">Ícono</th>}
                   <th scope="col" className="text-left py-2 px-4">Descripción</th>
-                  {grupo && <th scope="col" className="text-left py-2 px-4">{grupo.etiqueta}</th>}
+                  {columnas.map((c) => <th key={c.clave} scope="col" className="text-left py-2 px-4">{c.etiqueta}</th>)}
                   <th scope="col" className="text-center py-2 px-4">Estado</th>
                   <th scope="col" className="text-right py-2 px-4">Uso</th>
                   <th scope="col" className="text-right py-2 px-4"><span className="sr-only">Acciones</span></th>
@@ -371,37 +416,22 @@ export function CatalogoSimpleConfig<T extends ItemCatalogo>(config: CatalogoSim
                   <tr key={item.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                     {conIcono && <td className="py-3 px-4 text-center text-lg">{item.icono || '—'}</td>}
                     <td className="py-3 px-4 font-medium text-gray-900">{item.descripcion}</td>
-                    {grupo && <td className="py-3 px-4 text-sm text-gray-600">{item.grupo_nombre || '—'}</td>}
+                    {columnas.map((c) => <td key={c.clave} className="py-3 px-4 text-sm text-gray-600">{c.columna!(item) || '—'}</td>)}
                     <td className="py-3 px-4 text-center">
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
-                          item.activo ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-700'
-                        }`}
-                      >
+                      <span className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                        item.activo ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-700'}`}>
                         {item.activo ? 'Activo' : 'Inactivo'}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right text-sm text-gray-600">{item.total_uso || 0}</td>
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-end gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-gray-500 hover:text-blue-600"
-                          onClick={() => setEditor({ abierto: true, item })}
-                          aria-label={`Editar ${item.descripcion}`}
-                        >
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-gray-500 hover:text-blue-600"
+                          onClick={() => setEditor({ abierto: true, item })} aria-label={`Editar ${item.descripcion}`}>
                           <Edit2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-gray-500 hover:text-red-600"
-                          onClick={() => setPorEliminar(item)}
-                          aria-label={`Eliminar o desactivar ${item.descripcion}`}
-                        >
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-gray-500 hover:text-red-600"
+                          onClick={() => setPorEliminar(item)} aria-label={`Eliminar o desactivar ${item.descripcion}`}>
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </div>
@@ -418,7 +448,7 @@ export function CatalogoSimpleConfig<T extends ItemCatalogo>(config: CatalogoSim
         abierto={editor.abierto}
         item={editor.item}
         config={config}
-        opcionesGrupo={opcionesGrupo}
+        opciones={opciones}
         onCerrar={() => setEditor((e) => ({ ...e, abierto: false }))}
         onGuardado={(mensaje) => {
           setEditor((e) => ({ ...e, abierto: false }));

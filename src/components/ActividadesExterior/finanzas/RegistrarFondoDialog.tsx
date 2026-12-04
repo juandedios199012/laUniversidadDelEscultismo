@@ -1,6 +1,8 @@
 /**
- * Registrar un ingreso de capital en la actividad: adelanto de tesorería,
- * préstamo, donación u otros. Se guarda en el libro de Finanzas del grupo.
+ * Registrar un ingreso de capital en la actividad. Los orígenes salen del
+ * catálogo configurable (Configuración > Orígenes de ingreso); cada uno
+ * trae su comportamiento: ingreso, préstamo de una persona o adelanto de
+ * tesorería. Se guarda en el libro de Finanzas del grupo.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Paperclip } from 'lucide-react';
@@ -21,18 +23,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   METODOS_PAGO,
   TIPOS_PRESTAMISTA,
-  type CategoriaFinanzas,
   type MetodoPago,
   type TipoPrestamistaPersona,
 } from '@/services/finanzasService';
 import { ActividadesExteriorService } from '@/services/actividadesExteriorService';
-import { FinanzasActividadService } from '@/services/finanzasActividadService';
 import {
-  CATEGORIAS_OTROS_INGRESOS,
-  LISTA_ORIGENES_FONDO,
-  ORIGENES_FONDO,
-  type OrigenFondo,
-} from '@/utils/origenesFondo';
+  FinanzasActividadService,
+  OrigenesIngresoService,
+  type OrigenIngreso,
+} from '@/services/finanzasActividadService';
 import { getFechaActual } from '@/utils/dateUtils';
 
 interface Props {
@@ -45,12 +44,13 @@ interface Props {
 const MAX_ARCHIVO = 10 * 1024 * 1024;
 
 const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId, onSuccess }) => {
-  const [origen, setOrigen] = useState<OrigenFondo>('ADELANTO_TESORERIA');
+  const [origenes, setOrigenes] = useState<OrigenIngreso[]>([]);
+  const [cargandoOrigenes, setCargandoOrigenes] = useState(false);
+  const [origenId, setOrigenId] = useState('');
   const [monto, setMonto] = useState('');
   const [fecha, setFecha] = useState(getFechaActual());
   const [metodo, setMetodo] = useState<MetodoPago>('EFECTIVO');
   const [concepto, setConcepto] = useState('');
-  const [categoria, setCategoria] = useState<CategoriaFinanzas>('OTROS_INGRESOS');
   const [contraparte, setContraparte] = useState('');
   const [tipoPrestamista, setTipoPrestamista] = useState<TipoPrestamistaPersona>('DIRIGENTE');
   const [vencimiento, setVencimiento] = useState('');
@@ -61,16 +61,12 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
   const [guardando, setGuardando] = useState(false);
   const archivoRef = useRef<HTMLInputElement>(null);
 
-  const def = ORIGENES_FONDO[origen];
-
   useEffect(() => {
     if (!open) return;
-    setOrigen('ADELANTO_TESORERIA');
     setMonto('');
     setFecha(getFechaActual());
     setMetodo('EFECTIVO');
     setConcepto('');
-    setCategoria('OTROS_INGRESOS');
     setContraparte('');
     setTipoPrestamista('DIRIGENTE');
     setVencimiento('');
@@ -78,14 +74,27 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
     setNotas('');
     setArchivo(null);
     setErrores({});
+    setCargandoOrigenes(true);
+    OrigenesIngresoService.listar(true)
+      .then((lista) => {
+        setOrigenes(lista);
+        setOrigenId(lista[0]?.id ?? '');
+      })
+      .catch((err) => toast.error((err as Error).message))
+      .finally(() => setCargandoOrigenes(false));
   }, [open]);
+
+  const origen = origenes.find((o) => o.id === origenId);
+  const esPrestamo = origen?.comportamiento === 'PRESTAMO_PERSONA';
+  const esAdelanto = origen?.comportamiento === 'ADELANTO_TESORERIA';
 
   const validar = () => {
     const e: Record<string, string> = {};
     const n = Number(monto);
+    if (!origen) e.origen = 'Elige el origen del ingreso';
     if (!monto.trim() || !Number.isFinite(n) || n <= 0) e.monto = 'Ingresa un monto mayor que 0';
     if (!fecha) e.fecha = 'Indica la fecha';
-    if (def.pidePrestamista && contraparte.trim().length < 2) e.contraparte = 'Indica quién presta el dinero';
+    if (esPrestamo && contraparte.trim().length < 2) e.contraparte = 'Indica quién presta el dinero';
     if (archivo && archivo.size > MAX_ARCHIVO) e.archivo = 'El comprobante no puede superar 10 MB';
     setErrores(e);
     return Object.keys(e).length === 0;
@@ -93,7 +102,7 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
 
   const guardar = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (!validar()) return;
+    if (!validar() || !origen) return;
     setGuardando(true);
     try {
       let comprobante: { url: string; nombre: string } | undefined;
@@ -102,21 +111,20 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
         comprobante = { url: subida.url, nombre: subida.nombre };
       }
       await FinanzasActividadService.registrarFondo(actividadId, {
-        origen,
+        origen_id: origen.id,
         monto: Number(monto),
         fecha,
         metodo_pago: metodo,
         concepto: concepto.trim() || undefined,
         numero_operacion: numeroOperacion.trim() || undefined,
         notas: notas.trim() || undefined,
-        ...(origen === 'OTROS' ? { categoria } : {}),
-        ...(origen === 'PRESTAMO'
+        ...(esPrestamo
           ? { prestamista_nombre: contraparte.trim(), prestamista_tipo: tipoPrestamista, fecha_vencimiento: vencimiento || undefined }
           : { proveedor_beneficiario: contraparte.trim() || undefined }),
         comprobante_url: comprobante?.url,
         comprobante_nombre: comprobante?.nombre,
       });
-      toast.success(`${def.etiqueta} registrado: S/ ${Number(monto).toFixed(2)}`);
+      toast.success(`${origen.descripcion} registrado: S/ ${Number(monto).toFixed(2)}`);
       onOpenChange(false);
       onSuccess();
     } catch (err) {
@@ -141,29 +149,37 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
           </DialogHeader>
 
           <div className="space-y-4 py-4">
-            {/* Origen */}
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Origen *</legend>
-              <div role="radiogroup" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {LISTA_ORIGENES_FONDO.map((o) => {
-                  const activo = o.valor === origen;
-                  return (
-                    <button
-                      key={o.valor}
-                      type="button"
-                      role="radio"
-                      aria-checked={activo}
-                      onClick={() => setOrigen(o.valor)}
-                      className={`text-left rounded-lg border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        activo ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'
-                      }`}
-                    >
-                      <span className="font-medium">{o.emoji} {o.etiqueta}</span>
-                      <span className="block text-xs text-muted-foreground mt-1">{o.descripcion}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {cargandoOrigenes ? (
+                <p className="text-sm text-muted-foreground" role="status">Cargando orígenes…</p>
+              ) : origenes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No hay orígenes activos. Configúralos en Configuración &gt; Orígenes de ingreso.
+                </p>
+              ) : (
+                <div role="radiogroup" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {origenes.map((o) => {
+                    const activo = o.id === origenId;
+                    return (
+                      <button
+                        key={o.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={activo}
+                        onClick={() => setOrigenId(o.id)}
+                        className={`text-left rounded-lg border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          activo ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'
+                        }`}
+                      >
+                        <span className="font-medium">{o.icono ? `${o.icono} ` : ''}{o.descripcion}</span>
+                        {o.ayuda && <span className="block text-xs text-muted-foreground mt-1">{o.ayuda}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {error('origen')}
             </fieldset>
 
             <div className="grid grid-cols-2 gap-3">
@@ -182,13 +198,12 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
               </div>
               <div className="space-y-1">
                 <Label htmlFor="fondo-fecha">Fecha *</Label>
-                <Input id="fondo-fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)}
-                  aria-invalid={!!errores.fecha} />
+                <Input id="fondo-fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} aria-invalid={!!errores.fecha} />
                 {error('fecha')}
               </div>
             </div>
 
-            {origen === 'PRESTAMO' && (
+            {esPrestamo && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="fondo-prestamista-tipo">Quién presta</Label>
@@ -208,11 +223,9 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
               </div>
             )}
 
-            {origen !== 'ADELANTO_TESORERIA' && (
+            {origen && !esAdelanto && (
               <div className="space-y-1">
-                <Label htmlFor="fondo-contraparte">
-                  {origen === 'PRESTAMO' ? 'Nombre de quien presta *' : 'Quién aporta (opcional)'}
-                </Label>
+                <Label htmlFor="fondo-contraparte">{esPrestamo ? 'Nombre de quien presta *' : 'Quién aporta (opcional)'}</Label>
                 <Input
                   id="fondo-contraparte"
                   maxLength={200}
@@ -220,23 +233,9 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
                   onChange={(e) => setContraparte(e.target.value)}
                   aria-invalid={!!errores.contraparte}
                   aria-describedby={errores.contraparte ? 'fondo-contraparte-error' : undefined}
-                  placeholder={origen === 'PRESTAMO' ? 'Ej. Juan Pérez' : 'Ej. Ferretería El Sol'}
+                  placeholder={esPrestamo ? 'Ej. Juan Pérez' : 'Ej. Ferretería El Sol'}
                 />
                 {error('contraparte')}
-              </div>
-            )}
-
-            {origen === 'OTROS' && (
-              <div className="space-y-1">
-                <Label htmlFor="fondo-categoria">Tipo de ingreso</Label>
-                <Select value={categoria} onValueChange={(v) => setCategoria(v as CategoriaFinanzas)}>
-                  <SelectTrigger id="fondo-categoria"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {CATEGORIAS_OTROS_INGRESOS.map((c) => (
-                      <SelectItem key={c.value} value={c.value}>{c.emoji} {c.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
             )}
 
@@ -261,7 +260,7 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
             <div className="space-y-1">
               <Label htmlFor="fondo-concepto">Concepto (opcional)</Label>
               <Input id="fondo-concepto" maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)}
-                placeholder={def.etiqueta} />
+                placeholder={origen?.descripcion ?? ''} />
             </div>
 
             <div className="space-y-1">
@@ -287,10 +286,8 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={guardando}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={guardando}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={guardando}>Cancelar</Button>
+            <Button type="submit" disabled={guardando || !origen}>
               {guardando && <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />}
               {guardando ? 'Guardando…' : 'Registrar ingreso'}
             </Button>

@@ -74,14 +74,8 @@ import {
   ESTADOS_LOGISTICA,
 } from '@/services/actividadesExteriorService';
 import { CategoriasItemService, opcionesConActual, type CategoriaItem } from '@/services/rubrosService';
-import {
-  cobraPorDia,
-  costoItem,
-  definicionModalidad,
-  modalidadesPara,
-  normalizarModalidad,
-  requierePrecio,
-} from '@/utils/modalidadesObtencion';
+import { cobraPorDia, costoItem, requierePrecio } from '@/utils/modalidadesObtencion';
+import { ModalidadesService, modalidadDe, type Modalidad } from '@/services/modalidadesService';
 import RegistrarCompraItemDialog from '../dialogs/RegistrarCompraItemDialog';
 
 // Schema de validación
@@ -130,6 +124,15 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
       .then(setCategorias)
       .catch(() => toast.error('No se pudieron cargar las categorías de logística'));
   }, []);
+
+  // Modalidades configurables (Configuración > Modalidades); su cobro define precio/días
+  const [modalidades, setModalidades] = useState<Modalidad[]>([]);
+  useEffect(() => {
+    ModalidadesService.listar('LOGISTICA')
+      .then(setModalidades)
+      .catch(() => toast.error('No se pudieron cargar las modalidades'));
+  }, []);
+  const cobroDe = (codigo?: string | null) => modalidadDe(modalidades, codigo)?.cobro;
   const infoCategoria = (codigo: string) => categorias.find((c) => c.codigo === codigo);
 
   // Form
@@ -188,7 +191,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
       unidad: item.unidad,
       cantidad: item.cantidad,
       precio_unitario: item.precio_unitario,
-      tipo_costo: normalizarModalidad(item.tipo_costo),
+      tipo_costo: item.tipo_costo,
       dias_alquiler: item.dias_alquiler || 1,
       descripcion: item.descripcion || '',
       proveedor_nombre: item.proveedor_nombre || '',
@@ -212,9 +215,9 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
         unidad: data.unidad,
         cantidad: data.cantidad,
         // Préstamo / Inventario / Donación no cuestan: no se guarda un precio oculto
-        precio_unitario: requierePrecio(data.tipo_costo) ? data.precio_unitario : 0,
-        tipo_costo: normalizarModalidad(data.tipo_costo),
-        dias_alquiler: cobraPorDia(data.tipo_costo) ? data.dias_alquiler : 1,
+        precio_unitario: requierePrecio(cobroDe(data.tipo_costo)) ? data.precio_unitario : 0,
+        tipo_costo: data.tipo_costo,
+        dias_alquiler: cobraPorDia(cobroDe(data.tipo_costo)) ? data.dias_alquiler : 1,
         descripcion: data.descripcion,
         proveedor_nombre: data.proveedor_nombre,
         proveedor_contacto: data.proveedor_contacto,
@@ -463,8 +466,8 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                               </TableCell>
                               <TableCell className="text-center">
                                 <Badge variant="outline" className="text-xs">
-                                  {definicionModalidad(item.tipo_costo).etiqueta}
-                                  {cobraPorDia(item.tipo_costo) && item.dias_alquiler > 1 && (
+                                  {(modalidadDe(modalidades, item.tipo_costo)?.descripcion ?? item.tipo_costo)}
+                                  {cobraPorDia(cobroDe(item.tipo_costo)) && item.dias_alquiler > 1 && (
                                     <span className="ml-1">({item.dias_alquiler}d)</span>
                                   )}
                                 </Badge>
@@ -662,9 +665,9 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {modalidadesPara('LOGISTICA').map((m) => (
-                            <SelectItem key={m.valor} value={m.valor}>
-                              {m.emoji} {m.etiqueta}
+                          {opcionesConActual(modalidades, (m) => m.codigo === field.value).map((m) => (
+                            <SelectItem key={m.id} value={m.codigo}>
+                              {m.icono ? `${m.icono} ` : ''}{m.descripcion}{m.activo ? '' : ' (inactiva)'}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -674,7 +677,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                   )}
                 />
 
-                {cobraPorDia(form.watch('tipo_costo')) && (
+                {cobraPorDia(cobroDe(form.watch('tipo_costo'))) && (
                   <FormField
                     control={form.control}
                     name="dias_alquiler"
@@ -744,14 +747,14 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
               </div>
 
               {/* Precio */}
-              {requierePrecio(form.watch('tipo_costo')) && (
+              {requierePrecio(cobroDe(form.watch('tipo_costo'))) && (
                 <FormField
                   control={form.control}
                   name="precio_unitario"
                   render={({ field }) => (
                     <FormItem>
                       <Label>
-                        {cobraPorDia(form.watch('tipo_costo')) ? 'Precio por día (S/)' : 'Precio Unitario (S/)'}
+                        {cobraPorDia(cobroDe(form.watch('tipo_costo'))) ? 'Precio por día (S/)' : 'Precio Unitario (S/)'}
                       </Label>
                       <FormControl>
                         <div className="relative">
@@ -774,12 +777,11 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
               )}
 
               {/* Subtotal calculado */}
-              {requierePrecio(form.watch('tipo_costo')) && (
+              {requierePrecio(cobroDe(form.watch('tipo_costo'))) && (
                 <div className="bg-muted/50 rounded-lg p-3 flex items-center justify-between" aria-live="polite">
                   <span className="text-sm text-muted-foreground">Total:</span>
                   <span className="font-bold text-lg">
-                    {formatMonto(costoItem(
-                      form.watch('tipo_costo'),
+                    {formatMonto(costoItem(cobroDe(form.watch('tipo_costo')),
                       form.watch('cantidad'),
                       form.watch('precio_unitario'),
                       form.watch('dias_alquiler'),
