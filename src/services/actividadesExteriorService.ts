@@ -760,6 +760,19 @@ export interface ResumenPresupuestoConsolidado {
 
 // ============= INTERFACES COMPRAS =============
 
+/** Un pago de un scout (historial, migración 200). */
+export interface PagoParticipante {
+  id: string;
+  monto: number;
+  fecha: string;
+  metodo_pago: string;
+  comprobante_url?: string | null;
+  notas?: string | null;
+  /** ADMIN · PORTAL (lo registró el padre) · HISTORICO (total previo al historial) · AJUSTE */
+  origen: 'ADMIN' | 'PORTAL' | 'HISTORICO' | 'AJUSTE';
+  created_at: string;
+}
+
 export interface CompraActividad {
   id: string;
   concepto: string;
@@ -2143,26 +2156,19 @@ export class ActividadesExteriorService {
     return { monto_pagado: data.monto_pagado, pagado_completo: data.pagado_completo };
   }
 
-  /**
-   * Actualiza datos de pago de un participante
-   */
-  static async actualizarPagoParticipante(
-    participanteId: string,
-    pago: {
-      monto_pagado?: number;
-      pagado_completo?: boolean;
-      metodo_pago?: string;
-      fecha_pago?: string;
-      notas?: string;
-    }
-  ): Promise<void> {
-    const { data, error } = await supabase.rpc('api_actualizar_pago_participante', {
-      p_participante_id: participanteId,
-      p_datos: pago,
-    });
+  /** Historial de pagos de un scout (migración 200). */
+  static async listarPagosParticipante(participanteId: string): Promise<PagoParticipante[]> {
+    const { data, error } = await supabase.rpc('api_listar_pagos_participante', { p_participante_id: participanteId });
+    if (error) throw new Error('No se pudo cargar el historial de pagos');
+    if (!data?.success) throw new Error(data?.error || 'No se pudo cargar el historial de pagos');
+    return data.pagos ?? [];
+  }
 
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al actualizar pago');
+  /** Anula un pago registrado por error (el total y Finanzas se corrigen solos). */
+  static async anularPagoParticipante(pagoId: string): Promise<void> {
+    const { data, error } = await supabase.rpc('api_anular_pago_participante', { p_pago_id: pagoId });
+    if (error) throw new Error('No se pudo anular el pago');
+    if (!data?.success) throw new Error(data?.error || 'No se pudo anular el pago');
   }
 
   /**

@@ -3,6 +3,7 @@
  */
 
 import React, { useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -47,23 +48,18 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { 
-  FinanzasService, 
+import {
+  FinanzasService,
   TipoTransaccion,
   CategoriaFinanzas,
   MetodoPago,
   CATEGORIAS_INGRESO,
   CATEGORIAS_EGRESO,
   METODOS_PAGO,
+  TIPOS_PRESTAMISTA,
 } from '@/services/finanzasService';
 
 // Tipos de prestamista
-const TIPOS_PRESTAMISTA = [
-  { value: 'DIRIGENTE', label: 'Dirigente', emoji: '👨‍🏫' },
-  { value: 'PADRE', label: 'Padre de Familia', emoji: '👨‍👩‍👧' },
-  { value: 'SCOUT', label: 'Scout', emoji: '⚜️' },
-  { value: 'EXTERNO', label: 'Persona Externa', emoji: '👤' },
-];
 
 // Schema de validación
 const transaccionSchema = z.object({
@@ -112,7 +108,7 @@ const NuevaTransaccionDialog: React.FC<NuevaTransaccionDialogProps> = ({
       concepto: '',
       descripcion: '',
       monto: 0,
-      fecha_transaccion: new Date().toISOString().split('T')[0],
+      fecha_transaccion: getFechaActual(),
       proveedor_beneficiario: '',
       metodo_pago: 'EFECTIVO',
       numero_operacion: '',

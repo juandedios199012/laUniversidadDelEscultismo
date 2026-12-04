@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { aFechaLocal } from '@/utils/dateUtils';
 import { 
   Tent, 
   Footprints, 
@@ -113,7 +114,7 @@ const ActividadCard: React.FC<{
   const estadoInfo = ESTADOS_ACTIVIDAD_EXTERIOR.find(e => e.value === actividad.estado);
 
   const diasRestantes = (() => {
-    const inicio = new Date(actividad.fecha_inicio);
+    const inicio = aFechaLocal(actividad.fecha_inicio);
     const hoy = new Date();
     return Math.ceil((inicio.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24));
   })();
@@ -270,7 +271,7 @@ const ActividadesExteriorDashboard: React.FC = () => {
 
   // Estadísticas
   const actividadesProximas = actividades.filter(a => {
-    const fecha = new Date(a.fecha_inicio);
+    const fecha = aFechaLocal(a.fecha_inicio);
     const hoy = new Date();
     return fecha > hoy && a.estado !== 'cancelado';
   });

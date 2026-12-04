@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { X, ArrowRight, Loader2, MapPin, User, Calendar } from 'lucide-react';
 import { usePersonasRegistradas } from '../hooks/usePersonasRegistradas';
 import { ComboboxUbicaciones } from './ComboboxUbicaciones';
@@ -28,7 +29,7 @@ export function PopUpTransferencia({ item, onClose, onSuccess }: PopUpTransferen
   const { personas, loading: loadingPersonas } = usePersonasRegistradas();
 
   const [destinoNombre, setDestinoNombre] = useState('');
-  const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
+  const [fecha, setFecha] = useState(getFechaActual());
   const [responsableNombre, setResponsableNombre] = useState('');
   const [estadoConservacion, setEstadoConservacion] = useState(10);
   const [situacionObservaciones, setSituacionObservaciones] = useState('');
@@ -157,7 +158,7 @@ export function PopUpTransferencia({ item, onClose, onSuccess }: PopUpTransferen
               <input
                 type="date"
                 value={fecha}
-                max={new Date().toISOString().split('T')[0]}
+                max={getFechaActual()}
                 onChange={e => setFecha(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               />

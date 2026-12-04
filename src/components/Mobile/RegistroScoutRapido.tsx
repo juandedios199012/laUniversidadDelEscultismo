@@ -6,6 +6,7 @@
 // ============================================================================
 
 import { useState, useEffect, useRef } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { 
@@ -405,7 +406,7 @@ export default function RegistroScoutRapido({ onClose, onSuccess }: RegistroScou
     setError(null);
 
     try {
-      const hoy = new Date().toISOString().split('T')[0];
+      const hoy = getFechaActual();
       
       // Normalizar sexo a formato DB
       const sexoNormalizado: 'MASCULINO' | 'FEMENINO' = 
@@ -667,7 +668,7 @@ export default function RegistroScoutRapido({ onClose, onSuccess }: RegistroScou
                   className={`w-full p-3 border rounded-lg ${
                     errors.fecha_nacimiento ? 'border-red-300 bg-red-50' : 'border-gray-300'
                   }`}
-                  max={new Date().toISOString().split('T')[0]}
+                  max={getFechaActual()}
                 />
                 {renderError('fecha_nacimiento')}
               </div>
@@ -738,7 +739,7 @@ export default function RegistroScoutRapido({ onClose, onSuccess }: RegistroScou
                   {...register('fecha_ingreso')}
                   type="date"
                   className="w-full p-3 border border-gray-300 rounded-lg"
-                  defaultValue={new Date().toISOString().split('T')[0]}
+                  defaultValue={getFechaActual()}
                 />
               </div>
 

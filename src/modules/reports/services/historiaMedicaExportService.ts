@@ -3,6 +3,7 @@
  */
 
 import React from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { generateAndDownloadPDF } from './pdfService';
 import { getHistoriaMedicaData } from './reportDataService';
 import { ReportMetadata, ReportGenerationResult, ReportStatus, HistoriaMedicaReportData } from '../types/reportTypes';
@@ -71,7 +72,7 @@ export async function exportarHistoriaMedicaPDF(
     });
 
     // 4. Generar nombre de archivo
-    const nombreArchivo = `historia_medica_${data.nombreCompleto.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}`;
+    const nombreArchivo = `historia_medica_${data.nombreCompleto.replace(/\s+/g, '_')}_${getFechaActual()}`;
 
     // 5. Generar y descargar PDF
     return await generateAndDownloadPDF(Component, nombreArchivo);
@@ -567,7 +568,7 @@ export async function exportarHistoriaMedicaDOCX(
     const doc = new Document({ sections: [section] });
 
     const blob = await Packer.toBlob(doc);
-    const nombreArchivo = `historia_medica_${data.nombreCompleto.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.docx`;
+    const nombreArchivo = `historia_medica_${data.nombreCompleto.replace(/\s+/g, '_')}_${getFechaActual()}.docx`;
 
     saveAs(blob, nombreArchivo);
 

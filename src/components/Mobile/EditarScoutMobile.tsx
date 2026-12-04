@@ -10,6 +10,7 @@
 // ============================================================================
 
 import { useState, useEffect, useRef } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { 
   Edit3, ChevronRight, ChevronLeft, CheckCircle, Loader2,
   User, Badge, Phone, MapPin, Check, Users, Calendar, Plus, Trash2
@@ -682,7 +683,7 @@ export default function EditarScoutMobile({ scout, onClose, onSuccess }: EditarS
         // Actualizar patrulla si hay una seleccionada
         if (formData.patrulla_id) {
           try {
-            const hoy = new Date().toISOString().split('T')[0];
+            const hoy = getFechaActual();
             console.log('📱 Guardando patrulla. Scout:', scout.id, 'Patrulla:', formData.patrulla_id, 'Cargo:', formData.cargo_patrulla);
             
             // Paso 1: Marcar TODAS las membresías activas como inactivas
@@ -954,7 +955,7 @@ export default function EditarScoutMobile({ scout, onClose, onSuccess }: EditarS
                   value={formData.fecha_nacimiento}
                   onChange={(e) => setFormData({ ...formData, fecha_nacimiento: e.target.value })}
                   className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  max={new Date().toISOString().split('T')[0]}
+                  max={getFechaActual()}
                 />
               </div>
 
@@ -1024,7 +1025,7 @@ export default function EditarScoutMobile({ scout, onClose, onSuccess }: EditarS
                   value={formData.fecha_ingreso}
                   onChange={(e) => setFormData({ ...formData, fecha_ingreso: e.target.value })}
                   className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500"
-                  max={new Date().toISOString().split('T')[0]}
+                  max={getFechaActual()}
                 />
                 <p className="text-xs text-gray-500 mt-1">Fecha en que ingresó al grupo scout</p>
               </div>

@@ -5,6 +5,7 @@
  */
 
 import { pdf } from '@react-pdf/renderer';
+import { getFechaActual } from '@/utils/dateUtils';
 import { Dirigente, CARGOS_LABELS, TIPOS_MEMBRESIA_LABELS } from '../../types/dirigente';
 import DNGI02Template from '../../modules/reports/templates/pdf/DNGI02Template';
 import { parseLocalDate } from '../../lib/utils';
@@ -36,7 +37,7 @@ export async function descargarPDFDirigente(dirigente: Dirigente) {
     
     const link = document.createElement('a');
     link.href = url;
-    link.download = `DNGI02_${dirigente.persona.apellidos}_${dirigente.persona.nombres}_${new Date().toISOString().split('T')[0]}.pdf`;
+    link.download = `DNGI02_${dirigente.persona.apellidos}_${dirigente.persona.nombres}_${getFechaActual()}.pdf`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -298,7 +299,7 @@ export async function descargarWordDirigente(dirigente: Dirigente) {
     
     const link = document.createElement('a');
     link.href = url;
-    link.download = `DNGI02_${dirigente.persona.apellidos}_${dirigente.persona.nombres}_${new Date().toISOString().split('T')[0]}.doc`;
+    link.download = `DNGI02_${dirigente.persona.apellidos}_${dirigente.persona.nombres}_${getFechaActual()}.doc`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

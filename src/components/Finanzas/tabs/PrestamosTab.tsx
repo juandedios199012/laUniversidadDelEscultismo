@@ -3,6 +3,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
+import { getFechaActual } from '@/utils/dateUtils';
 import { 
   CreditCard,
   Clock,
@@ -51,12 +53,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { 
-  FinanzasService, 
-  Prestamo, 
+import {
+  FinanzasService,
+  Prestamo,
   EstadoPrestamo,
   MetodoPago,
-  METODOS_PAGO 
+  METODOS_PAGO,
+  etiquetaPrestamista,
 } from '@/services/finanzasService';
 import { toast } from 'sonner';
 import { usePermissions } from '@/contexts/PermissionsContext';
@@ -105,12 +108,6 @@ const PrestamosTab: React.FC<PrestamosTabProps> = ({ onRefresh }) => {
     }
   };
 
-  const formatMonto = (monto: number): string => {
-    return new Intl.NumberFormat('es-PE', {
-      style: 'currency',
-      currency: 'PEN',
-    }).format(monto);
-  };
 
   const toggleExpanded = (id: string) => {
     setExpandedIds(prev => {
@@ -146,7 +143,7 @@ const PrestamosTab: React.FC<PrestamosTabProps> = ({ onRefresh }) => {
       await FinanzasService.registrarDevolucion(
         prestamoActivo.id,
         parseFloat(montoDevolucion),
-        new Date().toISOString().split('T')[0],
+        getFechaActual(),
         metodoPago,
         numeroOperacion || undefined
       );
@@ -342,7 +339,7 @@ const PrestamosTab: React.FC<PrestamosTabProps> = ({ onRefresh }) => {
                         <CardDescription className="flex items-center gap-4">
                           <span className="flex items-center gap-1">
                             <User className="h-3 w-3" />
-                            {prestamo.prestamista_tipo}
+                            {etiquetaPrestamista(prestamo.prestamista_tipo)}
                           </span>
                           <span className="flex items-center gap-1">
                             <Calendar className="h-3 w-3" />

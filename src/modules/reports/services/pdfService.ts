@@ -4,6 +4,7 @@
  */
 
 import { pdf, type DocumentProps } from '@react-pdf/renderer';
+import { getFechaActual } from '@/utils/dateUtils';
 import { saveAs } from 'file-saver';
 import { supabase } from '../../../lib/supabase';
 import {
@@ -67,7 +68,7 @@ export async function generateAndDownloadPDF(
  * Genera un nombre de archivo basado en la configuración
  */
 export function generateFileName(config: ReportConfig): string {
-  const timestamp = new Date().toISOString().split('T')[0];
+  const timestamp = getFechaActual();
   const reportName = config.title.toLowerCase().replace(/\s+/g, '_');
   return `${reportName}_${timestamp}`;
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { BookOpen, Star, Save, Plus, Search, Edit, Eye, Calendar, Trophy, Award, X, Trash2, AlertCircle, MapPin, Users } from 'lucide-react';
 import FormField from '../Forms/FormField';
 import Input from '../Forms/Input';
@@ -37,7 +38,7 @@ export default function LibroOroComplete() {
 
   const [formData, setFormData] = useState<FormularioLibroOro>({
     titulo: '',
-    fecha: new Date().toISOString().split('T')[0],
+    fecha: getFechaActual(),
     patrulla: '',
     rama: '',
     tipo_logro: '',
@@ -185,7 +186,7 @@ export default function LibroOroComplete() {
   const limpiarFormulario = () => {
     setFormData({
       titulo: '',
-      fecha: new Date().toISOString().split('T')[0],
+      fecha: getFechaActual(),
       patrulla: '',
       rama: '',
       tipo_logro: '',

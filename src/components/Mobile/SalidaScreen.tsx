@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { PackageMinus, ChevronRight, Users, Check, CircleOff, Package } from 'lucide-react';
 import { InventarioService } from '../../services/inventarioService';
 import { useSalidaMasiva } from '../../modules/inventario/hooks/useSalidaMasiva';
@@ -156,7 +157,7 @@ function SalidaFlujo({ item, ramaFija, onVolver }: SalidaFlujoProps) {
             <input
               type="date"
               value={fecha}
-              max={new Date().toISOString().split('T')[0]}
+              max={getFechaActual()}
               onChange={e => setFecha(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-red-500"
             />

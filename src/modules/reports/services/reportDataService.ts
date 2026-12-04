@@ -3,6 +3,7 @@
  */
 
 import { supabase } from '../../../lib/supabase';
+import { getFechaActual } from '@/utils/dateUtils';
 import {
   ScoutReportData,
   AttendanceData,
@@ -310,7 +311,7 @@ export async function getGroupSummary(
       actividadesRealizadas: actividadesRealizadas || 0,
       periodo: {
         inicio: filters.dateFrom || '2024-01-01',
-        fin: filters.dateTo || new Date().toISOString().split('T')[0],
+        fin: filters.dateTo || getFechaActual(),
       },
     };
   } catch (error) {
@@ -520,7 +521,7 @@ export async function getHistoriaMedicaData(
 
       // Fecha impresa en el documento; se sobreescribe siempre al exportar
       // (ver options.fechaLlenado en historiaMedicaExportService)
-      fechaLlenado: new Date().toISOString().split('T')[0],
+      fechaLlenado: getFechaActual(),
       estaturaCm: scoutData.estatura_cm != null ? Number(scoutData.estatura_cm) : undefined,
       pesoKg: scoutData.peso_kg != null ? Number(scoutData.peso_kg) : undefined,
 
@@ -632,7 +633,7 @@ export async function armarAutorizacionApoderadoData(
     } : null,
     // Fecha impresa en el documento; se sobreescribe siempre al exportar
     // (ver options.fechaDocumento en autorizacionApoderadoExportService)
-    fechaDocumento: new Date().toISOString().split('T')[0],
+    fechaDocumento: getFechaActual(),
   };
 }
 

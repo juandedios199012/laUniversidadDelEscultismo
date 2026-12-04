@@ -3,6 +3,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
 import { usePermissions } from '../../../contexts/PermissionsContext';
 import { 
   Search, 
@@ -52,15 +53,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { 
-  FinanzasService, 
-  Transaccion, 
+import {
+  FinanzasService,
+  Transaccion,
   TipoTransaccion,
   CategoriaFinanzas,
   CATEGORIAS_INGRESO,
   CATEGORIAS_EGRESO,
   METODOS_PAGO,
+  ORIGENES_TRANSACCION,
+  esDeActividad,
 } from '@/services/finanzasService';
+import { ActividadesExteriorService } from '@/services/actividadesExteriorService';
 import DetalleTransaccionDialog from '../dialogs/DetalleTransaccionDialog';
 import { toast } from 'sonner';
 
@@ -82,6 +86,15 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
   const [filtroTipo, setFiltroTipo] = useState<TipoTransaccion | 'TODOS'>('TODOS');
   const [filtroCategoria, setFiltroCategoria] = useState<CategoriaFinanzas | 'TODOS'>('TODOS');
   const [busqueda, setBusqueda] = useState('');
+  // Filtro por actividad de Aire Libre (movimientos con la actividad asociada)
+  const [filtroActividad, setFiltroActividad] = useState<string>('TODAS');
+  const [actividades, setActividades] = useState<{ id: string; nombre: string }[]>([]);
+
+  useEffect(() => {
+    ActividadesExteriorService.listarActividades({ limite: 200 })
+      .then(({ actividades: lista }) => setActividades(lista.map((a) => ({ id: a.id, nombre: a.nombre }))))
+      .catch(() => setActividades([]));
+  }, []);
 
   // Estado para eliminar
   const [transaccionAEliminar, setTransaccionAEliminar] = useState<Transaccion | null>(null);
@@ -93,7 +106,7 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
 
   useEffect(() => {
     cargarTransacciones();
-  }, [filtroTipo, filtroCategoria, page]);
+  }, [filtroTipo, filtroCategoria, filtroActividad, page]);
 
   const cargarTransacciones = async () => {
     try {
@@ -101,6 +114,7 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
       const { transacciones: data, total: totalCount } = await FinanzasService.listarTransacciones({
         tipo: filtroTipo === 'TODOS' ? undefined : filtroTipo,
         categoria: filtroCategoria === 'TODOS' ? undefined : filtroCategoria,
+        actividadId: filtroActividad === 'TODAS' ? undefined : filtroActividad,
         limite,
         offset: page * limite,
       });
@@ -138,12 +152,6 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
     }
   };
 
-  const formatMonto = (monto: number): string => {
-    return new Intl.NumberFormat('es-PE', {
-      style: 'currency',
-      currency: 'PEN',
-    }).format(monto);
-  };
 
   const todasCategorias = [...CATEGORIAS_INGRESO, ...CATEGORIAS_EGRESO];
   const categoriasDisponibles = filtroTipo === 'INGRESO' || filtroTipo === 'PRESTAMO_RECIBIDO'
@@ -223,6 +231,26 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
               ))}
             </SelectContent>
           </Select>
+
+          {actividades.length > 0 && (
+            <Select
+              value={filtroActividad}
+              onValueChange={(v) => {
+                setFiltroActividad(v);
+                setPage(0);
+              }}
+            >
+              <SelectTrigger className="w-[220px]" aria-label="Filtrar por actividad">
+                <SelectValue placeholder="Actividad" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="TODAS">Todas las actividades</SelectItem>
+                {actividades.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>🏕️ {a.nombre}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </CardHeader>
       
@@ -274,6 +302,13 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
                             </div>
                             <div>
                               <p className="font-medium">{trans.concepto}</p>
+                              {trans.actividad_nombre && (
+                                <p className="text-xs text-muted-foreground">
+                                  🏕️ {trans.actividad_nombre}
+                                  {trans.origen_tipo && ` · ${ORIGENES_TRANSACCION[trans.origen_tipo]}`}
+                                  {trans.rubro_nombre && ` · ${trans.rubro_icono ?? ''} ${trans.rubro_nombre}`}
+                                </p>
+                              )}
                               {trans.descripcion && (
                                 <p className="text-xs text-muted-foreground truncate max-w-[200px]">
                                   {trans.descripcion}
@@ -319,7 +354,7 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
                                 <Eye className="h-4 w-4 mr-2" />
                                 Ver detalles
                               </DropdownMenuItem>
-                              {puedeEditar('finanzas') && (
+                              {puedeEditar('finanzas') && !esDeActividad(trans) && (
                                 <DropdownMenuItem
                                   onClick={() => {
                                     setTransaccionSeleccionada(trans);
@@ -341,7 +376,12 @@ const TransaccionesTab: React.FC<TransaccionesTabProps> = ({ onRefresh }) => {
                                   Ver evidencias ({trans.evidencias_count})
                                 </DropdownMenuItem>
                               )}
-                              {puedeEliminar('finanzas') && (
+                              {esDeActividad(trans) && (
+                                <DropdownMenuItem disabled>
+                                  Se edita en Aire Libre
+                                </DropdownMenuItem>
+                              )}
+                              {puedeEliminar('finanzas') && !esDeActividad(trans) && (
                                 <>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem 

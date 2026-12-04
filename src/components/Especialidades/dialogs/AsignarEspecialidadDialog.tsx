@@ -6,6 +6,7 @@
 // ============================================================================
 
 import { useState, useEffect } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -536,7 +537,7 @@ export default function AsignarEspecialidadDialog({
                       <input
                         type="date"
                         {...form.register('fecha_inicio')}
-                        defaultValue={new Date().toISOString().split('T')[0]}
+                        defaultValue={getFechaActual()}
                         className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
                       />
                       <p className="text-xs text-gray-500 mt-1">

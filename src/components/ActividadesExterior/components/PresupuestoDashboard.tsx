@@ -5,6 +5,8 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
+import { formatearFecha } from '@/utils/dateUtils';
 import {
   Card,
   CardContent,
@@ -75,7 +77,6 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
     cargarDashboard();
   }, [cargarDashboard]);
 
-  const formatMonto = (monto: number) => `S/ ${monto.toFixed(2)}`;
 
   if (loading) {
     return (
@@ -346,7 +347,7 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {voucher.fecha_emision
-                        ? new Date(voucher.fecha_emision).toLocaleDateString('es-PE')
+                        ? formatearFecha(voucher.fecha_emision)
                         : '—'}
                     </TableCell>
                   </TableRow>

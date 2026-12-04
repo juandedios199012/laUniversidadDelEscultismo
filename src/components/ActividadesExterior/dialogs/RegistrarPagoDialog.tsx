@@ -4,6 +4,8 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { METODOS_PAGO } from '@/services/finanzasService';
+import { getFechaActual } from '@/utils/dateUtils';
 import {
   Dialog,
   DialogContent,
@@ -66,13 +68,6 @@ interface RegistrarPagoDialogProps {
   carpetaVoucher?: string;
 }
 
-const METODOS_PAGO = [
-  { value: 'EFECTIVO', label: 'Efectivo', emoji: '💵' },
-  { value: 'TRANSFERENCIA', label: 'Transferencia', emoji: '🏦' },
-  { value: 'YAPE', label: 'Yape', emoji: '📱' },
-  { value: 'PLIN', label: 'Plin', emoji: '📲' },
-  { value: 'TARJETA', label: 'Tarjeta', emoji: '💳' },
-];
 
 const RegistrarPagoDialog: React.FC<RegistrarPagoDialogProps> = ({
   open,
@@ -197,7 +192,7 @@ const RegistrarPagoDialog: React.FC<RegistrarPagoDialogProps> = ({
       await registrar(participante.id, {
         monto: montoNum,
         metodo_pago: metodoPago,
-        fecha_pago: new Date().toISOString().split('T')[0],
+        fecha_pago: getFechaActual(),
         notas: notas || undefined,
         comprobante_pago: voucherData?.url,
         comprobante_nombre: voucherData?.nombre,

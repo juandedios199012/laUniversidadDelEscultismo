@@ -4,6 +4,8 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
+import { aFechaLocal } from '@/utils/dateUtils';
 import { 
   ArrowLeft,
   Calendar,
@@ -23,7 +25,6 @@ import {
   ChevronDown,
   ChevronUp,
   Trash2,
-  ShoppingCart,
   ExternalLink,
   Trophy
 } from 'lucide-react';
@@ -50,7 +51,6 @@ import {
   ActividadesExteriorService,
   ActividadExteriorCompleta,
   ProgramaActividad,
-  DashboardPresupuesto,
   getEmojiTipoActividad,
   ESTADOS_ACTIVIDAD_EXTERIOR,
   TIPOS_COMIDA_ACTIVIDAD,
@@ -65,15 +65,16 @@ import NuevoMenuDialog from './dialogs/NuevoMenuDialog';
 import RegistrarPuntajeDialog from './dialogs/RegistrarPuntajeDialog';
 import AgregarStaffDialog from './dialogs/AgregarStaffDialog';
 import SubirDocumentoDialog from './dialogs/SubirDocumentoDialog';
-import RegistrarCompraDialog from './dialogs/RegistrarCompraDialog';
 import RegistrarPagoDialog from './dialogs/RegistrarPagoDialog';
+import PagosScoutDialog, { type ScoutPago } from './dialogs/PagosScoutDialog';
 import GestionarAutorizacionDialog from './dialogs/GestionarAutorizacionDialog';
 import NuevaActividadDialog from './dialogs/NuevaActividadDialog';
 import EditarParticipanteDialog from './dialogs/EditarParticipanteDialog';
 
 // Componentes de gestión
 import LogisticaTab from './components/LogisticaTab';
-import PresupuestoDashboard from './components/PresupuestoDashboard';
+import FinanzasActividadTab from './finanzas/FinanzasActividadTab';
+import { useFinanzasActividad } from './hooks/useFinanzasActividad';
 import IngredientesMenu from './components/IngredientesMenu';
 import MaterialesBloque from './components/MaterialesBloque';
 import PatrullasTab from './components/PatrullasTab';
@@ -86,7 +87,7 @@ import { useConfigSubcampos } from './hooks/useConfigSubcampos';
 import PuntajesTab from './components/PuntajesTab';
 import { ListaRanking, agruparRanking } from '@/modules/puntajes';
 import { MenuAsignar } from './components/MenuAsignar';
-import { moverDePatrulla, totalesPagosExternos } from '@/services/participantesExternosService';
+import { moverDePatrulla } from '@/services/participantesExternosService';
 
 interface ActividadDetalleProps {
   actividadId: string;
@@ -107,6 +108,11 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const totalExternos = externos.listado.participantes.length;
 
   // Sub campos: modo (por patrullas / por juegos) y sub campo de cada juego
+  // Dinero de la actividad: una sola carga (cabecera + pestaña Finanzas)
+  const puedeVerFinanzas =
+    tienePermisoAireLibre('tab_presupuesto') || tienePermisoAireLibre('tab_compras') || tienePermisoAireLibre('gestionar_pagos');
+  const finanzas = useFinanzasActividad(actividadId, puedeVerFinanzas);
+
   const configSubcampos = useConfigSubcampos(
     actividadId,
     tienePermisoAireLibre('tab_programa') || tienePermisoAireLibre('tab_subcampos') || tienePermisoAireLibre('tab_puntajes'),
@@ -136,15 +142,14 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const [programaEditar, setProgramaEditar] = useState<ProgramaActividad | null>(null);
   const [showParticipantesDialog, setShowParticipantesDialog] = useState(false);
   const [showMenuDialog, setShowMenuDialog] = useState(false);
-  const [dashboardPresupuesto, setDashboardPresupuesto] = useState<DashboardPresupuesto | null>(null);
   const [, setMenuEditar] = useState<any>(null);
   const [bloqueParaPuntaje, setBloqueParaPuntaje] = useState<{ id: string; nombre: string } | null>(null);
   const [showStaffDialog, setShowStaffDialog] = useState(false);
   const [showDocumentoDialog, setShowDocumentoDialog] = useState(false);
-  const [showCompraDialog, setShowCompraDialog] = useState(false);
-  const [, setCompraEditar] = useState<any>(null);
   const [showPagoDialog, setShowPagoDialog] = useState(false);
   const [participantePago, setParticipantePago] = useState<any>(null);
+  // Historial de pagos de un scout (null = cerrado)
+  const [participanteHistorial, setParticipanteHistorial] = useState<ScoutPago | null>(null);
   const [showAutorizacionDialog, setShowAutorizacionDialog] = useState(false);
   const [participanteAutorizacion, setParticipanteAutorizacion] = useState<any>(null);
   const [showEditarParticipanteDialog, setShowEditarParticipanteDialog] = useState(false);
@@ -220,25 +225,6 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
         toast.error(error.message || 'Error al eliminar');
       }
     }
-  };
-
-  // Handlers para compras
-  const handleEditarCompra = (compra: any) => {
-    if (!puedeEditar('actividades_exterior')) {
-      toast.error('No tienes permiso para editar compras');
-      return;
-    }
-    setCompraEditar(compra);
-    setShowCompraDialog(true);
-  };
-
-  const handleNuevaCompra = () => {
-    if (!tienePermisoAireLibre('registrar_compras')) {
-      toast.error('No tienes permiso para registrar compras');
-      return;
-    }
-    setCompraEditar(null);
-    setShowCompraDialog(true);
   };
 
   // Handler para pagos
@@ -336,15 +322,9 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
       const data = await ActividadesExteriorService.obtenerActividad(actividadId);
       setActividad(data);
       
-      // Cargar dashboard de presupuesto calculado
-      try {
-        const dashboardData = await ActividadesExteriorService.obtenerDashboardPresupuesto(actividadId);
-        setDashboardPresupuesto(dashboardData);
-      } catch (e) {
-        console.log('Dashboard presupuesto no disponible:', e);
-        setDashboardPresupuesto(null);
-      }
-      
+      // La caja depende de pagos, compras e ítems: se recarga con la actividad
+      finanzas.recargar();
+
       // Expandir primer programa por defecto
       if (data.programas.length > 0) {
         setProgramasExpandidos(new Set([data.programas[0].id]));
@@ -356,9 +336,6 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
     }
   };
 
-  const formatMonto = (monto: number): string => {
-    return `S/ ${(monto || 0).toFixed(2)}`;
-  };
 
   const togglePrograma = (id: string) => {
     setProgramasExpandidos(prev => {
@@ -412,23 +389,14 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const autorizacionesRecibidas = actividad.participantes.filter(p => 
     p.estado_autorizacion === 'FIRMADA' || p.estado_autorizacion === 'RECIBIDA' || p.estado_autorizacion === 'EXONERADA'
   ).length;
-  // Recaudado de la actividad = pagos de scouts del grupo + pagos de patrullas externas
-  const totalRecaudado =
-    actividad.participantes.reduce((sum, p) => sum + (p.monto_pagado || 0), 0) +
-    totalesPagosExternos(externos.pagos).recaudado;
-  // Presupuesto estimado desde ingredientes + materiales + logística
-  const totalPresupuesto = dashboardPresupuesto?.total_estimado || 0;
-  // Gastado real: ítems comprados + compras directas
-  const totalGastado = dashboardPresupuesto?.total_real || 0;
-  const saldoCaja = totalRecaudado - totalGastado;
-  const totalComprasDirectas = actividad.compras?.reduce((sum, c) => sum + c.monto_total, 0) || 0;
-  const disponible = totalPresupuesto - totalGastado;
+  // Caja: la calcula la BD (cuotas + capital − gastos − devoluciones), sin repetir la cuenta aquí
+  const caja = finanzas.caja;
 
   // Calcular días de actividad
   const diasActividad = (() => {
     if (!actividad.fecha_inicio || !actividad.fecha_fin) return 1;
-    const inicio = new Date(actividad.fecha_inicio);
-    const fin = new Date(actividad.fecha_fin);
+    const inicio = aFechaLocal(actividad.fecha_inicio);
+    const fin = aFechaLocal(actividad.fecha_fin);
     return Math.max(1, Math.ceil((fin.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24)) + 1);
   })();
 
@@ -596,32 +564,33 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <div className="text-sm text-muted-foreground">Recaudado</div>
-            <div className="text-2xl font-bold text-emerald-600">
-              {formatMonto(totalRecaudado)}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <div className="text-sm text-muted-foreground">Gastado</div>
-            <div className="text-2xl font-bold">
-              {formatMonto(totalGastado)}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <div className="text-sm text-muted-foreground">
-              {saldoCaja >= 0 ? 'Saldo a favor' : 'Saldo en contra'}
-            </div>
-            <div className={`text-2xl font-bold ${saldoCaja >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-              {formatMonto(Math.abs(saldoCaja))}
-            </div>
-          </CardContent>
-        </Card>
+        {caja && (
+          <>
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <div className="text-sm text-muted-foreground">Ingresos</div>
+                <div className="text-2xl font-bold text-emerald-600 tabular-nums">{formatMonto(caja.ingresos.total)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <div className="text-sm text-muted-foreground">Gastado</div>
+                <div className="text-2xl font-bold tabular-nums">{formatMonto(caja.gastos.total)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <div className="text-sm text-muted-foreground">Saldo en caja</div>
+                <div className={`text-2xl font-bold tabular-nums ${caja.saldo >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                  {formatMonto(caja.saldo)}
+                </div>
+                {caja.por_devolver.total > 0 && (
+                  <div className="text-xs text-amber-700">Por devolver: {formatMonto(caja.por_devolver.total)}</div>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
       </div>
 
       {/* Tabs de contenido */}
@@ -642,11 +611,8 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           {tienePermisoAireLibre('tab_subcampos') && (
             <TabsTrigger value="subcampos">🚩 Sub Campos</TabsTrigger>
           )}
-          {tienePermisoAireLibre('tab_presupuesto') && (
-            <TabsTrigger value="presupuesto">💰 Presupuesto</TabsTrigger>
-          )}
-          {tienePermisoAireLibre('tab_compras') && (
-            <TabsTrigger value="compras">🛒 Compras</TabsTrigger>
+          {(tienePermisoAireLibre('tab_presupuesto') || tienePermisoAireLibre('tab_compras')) && (
+            <TabsTrigger value="finanzas">💰 Finanzas</TabsTrigger>
           )}
           {tienePermisoAireLibre('tab_menu') && (
             <TabsTrigger value="menu">🍽️ Menú</TabsTrigger>
@@ -1248,6 +1214,16 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                               ) : (
                                 <p className="text-xs text-muted-foreground">Pendiente</p>
                               )}
+                              {(p.monto_pagado || 0) > 0 && puedeVerFinanzas && (
+                                <button
+                                  type="button"
+                                  className="text-[11px] text-blue-600 hover:underline"
+                                  onClick={() => setParticipanteHistorial(p)}
+                                  aria-label={`Ver historial de pagos de ${p.scout_nombre}`}
+                                >
+                                  Historial
+                                </button>
+                              )}
                               {(p.monto_pagado || 0) > 0 && (p.metodo_pago || p.pago_origen === 'PORTAL_PADRES') && (
                                 <p className="text-[11px] text-muted-foreground flex items-center justify-end gap-1">
                                   {p.pago_origen === 'PORTAL_PADRES' && (
@@ -1276,10 +1252,10 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                                   size="sm" 
                                   variant={p.pagado_completo ? "outline" : "default"}
                                   className={p.pagado_completo ? "" : "bg-green-600 hover:bg-green-700"}
-                                  onClick={() => handleRegistrarPago(p)}
+                                  onClick={() => (p.pagado_completo ? setParticipanteHistorial(p) : handleRegistrarPago(p))}
                                 >
                                   <span className="font-bold mr-1">S/</span>
-                                  {p.pagado_completo ? 'Ver' : 'Pagar'}
+                                  {p.pagado_completo ? 'Pagos' : 'Pagar'}
                                 </Button>
                               )}
                               <Button
@@ -1345,172 +1321,22 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           />
         </TabsContent>
 
-        {/* Tab Presupuesto - Dashboard Consolidado */}
-        <TabsContent value="presupuesto">
-          <PresupuestoDashboard
-            actividadId={actividad.id}
-            actividadNombre={actividad.nombre}
+        {/* Tab Finanzas: caja, ingresos, gastos y presupuesto (antes Presupuesto + Compras) */}
+        <TabsContent value="finanzas">
+          <FinanzasActividadTab
+            actividad={actividad}
+            finanzas={finanzas}
+            onCambio={cargarActividad}
+            permisos={{
+              verCaja: tienePermisoAireLibre('tab_presupuesto') || tienePermisoAireLibre('gestionar_pagos'),
+              gestionarIngresos: tienePermisoAireLibre('gestionar_pagos'),
+              verGastos: tienePermisoAireLibre('tab_compras'),
+              registrarCompras: tienePermisoAireLibre('registrar_compras'),
+              editarCompras: puedeEditar('actividades_exterior'),
+              eliminarCompras: puedeEliminar('actividades_exterior'),
+              verPresupuesto: tienePermisoAireLibre('tab_presupuesto'),
+            }}
           />
-        </TabsContent>
-
-        {/* Tab Compras */}
-        <TabsContent value="compras">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5" />
-                  Compras Realizadas
-                </CardTitle>
-                <CardDescription>
-                  Registro de gastos ejecutados de la actividad
-                </CardDescription>
-              </div>
-              {tienePermisoAireLibre('registrar_compras') && (
-                <Button onClick={handleNuevaCompra}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Registrar Compra
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent>
-              {/* KPIs de compras */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground">Compras directas</p>
-                  <p className="text-2xl font-bold text-primary">
-                    {formatMonto(totalComprasDirectas)}
-                  </p>
-                </div>
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground">Estimado</p>
-                  <p className="text-2xl font-bold">
-                    {formatMonto(totalPresupuesto)}
-                  </p>
-                </div>
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground">Disponible</p>
-                  <p className={`text-2xl font-bold ${disponible >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {formatMonto(disponible)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Estimado − gastado total ({formatMonto(totalGastado)})
-                  </p>
-                </div>
-              </div>
-
-              {/* Lista de compras */}
-              {!actividad.compras || actividad.compras.length === 0 ? (
-                <div className="text-center py-12">
-                  <ShoppingCart className="h-16 w-16 mx-auto mb-4 text-muted-foreground/50" />
-                  <h3 className="text-lg font-medium mb-2">No hay compras registradas</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Registra las compras realizadas para llevar control del presupuesto ejecutado
-                  </p>
-                  {tienePermisoAireLibre('registrar_compras') && (
-                    <Button onClick={handleNuevaCompra}>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Registrar Primera Compra
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="text-left py-3 px-2">Fecha</th>
-                        <th className="text-left py-3 px-2">Concepto</th>
-                        <th className="text-left py-3 px-2">Proveedor</th>
-                        <th className="text-right py-3 px-2">Monto</th>
-                        <th className="text-center py-3 px-2">Comprobante</th>
-                        <th className="text-center py-3 px-2">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {actividad.compras.map((compra) => (
-                        <tr key={compra.id} className="border-b hover:bg-muted/50">
-                          <td className="py-3 px-2">
-                            {new Date(compra.fecha_compra).toLocaleDateString('es-PE', {
-                              day: '2-digit',
-                              month: 'short'
-                            })}
-                          </td>
-                          <td className="py-3 px-2">
-                            <p className="font-medium">{compra.concepto}</p>
-                            {compra.descripcion && (
-                              <p className="text-xs text-muted-foreground">{compra.descripcion}</p>
-                            )}
-                          </td>
-                          <td className="py-3 px-2 text-muted-foreground">
-                            {compra.proveedor || '-'}
-                          </td>
-                          <td className="py-3 px-2 text-right font-medium">
-                            {formatMonto(compra.monto_total)}
-                          </td>
-                          <td className="py-3 px-2 text-center">
-                            {compra.comprobante_url ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => window.open(compra.comprobante_url, '_blank')}
-                              >
-                                <FileText className="h-4 w-4 mr-1" />
-                                Ver
-                              </Button>
-                            ) : (
-                              <Badge variant="outline" className="text-xs">
-                                {compra.tipo_comprobante}
-                              </Badge>
-                            )}
-                          </td>
-                          <td className="py-3 px-2 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8"
-                                onClick={() => handleEditarCompra(compra)}
-                              >
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-destructive hover:text-destructive"
-                                onClick={async () => {
-                                  if (confirm(`¿Eliminar compra "${compra.concepto}"?`)) {
-                                    try {
-                                      await ActividadesExteriorService.eliminarCompra(compra.id);
-                                      toast.success('Compra eliminada');
-                                      cargarActividad();
-                                    } catch (error: any) {
-                                      toast.error(error.message || 'Error al eliminar');
-                                    }
-                                }
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr className="font-bold">
-                        <td colSpan={3} className="py-3 px-2 text-right">Total Gastado:</td>
-                        <td className="py-3 px-2 text-right text-primary">
-                          {formatMonto(actividad.compras.reduce((sum, c) => sum + c.monto_total, 0))}
-                        </td>
-                        <td colSpan={2}></td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
         </TabsContent>
 
         {/* Tab Menú */}
@@ -1762,22 +1588,25 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
         onSuccess={cargarActividad}
       />
 
-      <RegistrarCompraDialog
-        open={showCompraDialog}
-        onOpenChange={(open) => {
-          setShowCompraDialog(open);
-          if (!open) setCompraEditar(null);
-        }}
-        actividadId={actividadId}
-        presupuesto={actividad.presupuesto}
-        onSuccess={cargarActividad}
-      />
-
       <RegistrarPagoDialog
         open={showPagoDialog}
         onOpenChange={setShowPagoDialog}
         participante={participantePago}
         onSuccess={cargarActividad}
+      />
+
+      <PagosScoutDialog
+        key={participanteHistorial?.id ?? 'cerrado'}
+        participante={participanteHistorial}
+        costoPorParticipante={actividad.costo_por_participante}
+        puedeGestionar={tienePermisoAireLibre('gestionar_pagos')}
+        onOpenChange={(o) => !o && setParticipanteHistorial(null)}
+        onRegistrarPago={() => {
+          const p = participanteHistorial;
+          setParticipanteHistorial(null);
+          if (p) handleRegistrarPago(p);
+        }}
+        onCambio={cargarActividad}
       />
 
       <GestionarAutorizacionDialog

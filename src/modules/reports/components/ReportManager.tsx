@@ -3,6 +3,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { getFechaActual, aFechaISO } from '@/utils/dateUtils';
 import { FileText, Users, TrendingUp, Calendar, Download, FileSpreadsheet, Award, CreditCard, List, Info, Heart, FileSignature } from 'lucide-react';
 import { PersonSearchCombobox } from '@/components/shared/PersonSearch';
 import type { PersonaResult } from '@/services/personaService';
@@ -242,7 +243,7 @@ export const ReportManager: React.FC<ReportManagerProps> = ({ className = '' }) 
   // Estado para el filtro de Persona (buscador) del reporte "Historia Médica"
   const [historiaMedicaPersona, setHistoriaMedicaPersona] = useState<PersonaResult | null>(null);
   const [historiaMedicaFechaLlenado, setHistoriaMedicaFechaLlenado] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    getFechaActual()
   );
   // Modo manual: elegir personas puntuales y generar UN solo documento consolidado (PDF o Word)
   const [historiaMedicaModo, setHistoriaMedicaModo] = useState<'PERSONA' | 'MANUAL'>('PERSONA');
@@ -251,7 +252,7 @@ export const ReportManager: React.FC<ReportManagerProps> = ({ className = '' }) 
   // Estado para el filtro de Persona (buscador) del reporte "Autorización del Padre o Apoderado"
   const [autorizacionApoderadoPersona, setAutorizacionApoderadoPersona] = useState<PersonaResult | null>(null);
   const [autorizacionApoderadoFecha, setAutorizacionApoderadoFecha] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    getFechaActual()
   );
   // Modo masivo: generar un archivo por cada scout de la rama elegida
   // Modo manual: elegir personas puntuales y generar UN solo PDF consolidado (una página por persona)
@@ -782,7 +783,7 @@ export const ReportManager: React.FC<ReportManagerProps> = ({ className = '' }) 
 
     const dateRange = {
       from: filters.dateFrom || '2024-01-01',
-      to: filters.dateTo || new Date().toISOString().split('T')[0],
+      to: filters.dateTo || getFechaActual(),
     };
 
     return await generateAndDownloadPDF(
@@ -1186,7 +1187,7 @@ export const ReportManager: React.FC<ReportManagerProps> = ({ className = '' }) 
     const monthFrom = Number(filters.monthFrom || 1);
     const monthTo = Number(filters.monthTo || 12);
     const fechaInicio = `${year}-${String(monthFrom).padStart(2, '0')}-01`;
-    const fechaFin = new Date(year, monthTo, 0).toISOString().split('T')[0];
+    const fechaFin = aFechaISO(new Date(year, monthTo, 0));
     const { transacciones, total } = await FinanzasService.listarTransacciones({ fechaInicio, fechaFin, limite: 500, offset: 0 });
 
     const ingresos = transacciones.filter(t => t.tipo === 'INGRESO');
@@ -1727,7 +1728,7 @@ export const ReportManager: React.FC<ReportManagerProps> = ({ className = '' }) 
         info(alertMessage || "El archivo supera el límite recomendado de 600KB. Se generará de todas formas.");
       }
 
-      const fileName = `${fileNameBase}_${new Date().toISOString().split('T')[0]}`;
+      const fileName = `${fileNameBase}_${getFechaActual()}`;
       const metadata = generateMasiveReportMetadata();
 
       // Re-codificar cada imagen vía <canvas> (igual que "DNI Scout + Apoderado

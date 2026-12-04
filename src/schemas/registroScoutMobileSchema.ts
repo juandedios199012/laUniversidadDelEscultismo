@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { z } from 'zod';
+import { getFechaActual } from '@/utils/dateUtils';
 
 // ============================================================================
 // CARGOS DE PATRULLA
@@ -146,7 +147,7 @@ export const defaultRegistroValues: RegistroScoutMobileFormData = {
   tipo_documento: 'DNI',
   numero_documento: '',
   rama_actual: 'Tropa',
-  fecha_ingreso: new Date().toISOString().split('T')[0],
+  fecha_ingreso: getFechaActual(),
   patrulla_id: null,
   cargo_patrulla: 'MIEMBRO',
   celular: '',

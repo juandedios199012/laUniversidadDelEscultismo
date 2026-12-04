@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { supabase } from '../../../lib/supabase';
 import { InventarioService } from '../../../services/inventarioService';
 import type { InventarioItem } from '../../../lib/supabase';
@@ -31,7 +32,7 @@ export interface EntregaFallida {
  */
 export function useSalidaMasiva(item: InventarioItem) {
   const [rama, setRama] = useState('');
-  const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
+  const [fecha, setFecha] = useState(getFechaActual());
   const [motivo, setMotivo] = useState('');
   const [responsableNombre, setResponsableNombre] = useState('');
 

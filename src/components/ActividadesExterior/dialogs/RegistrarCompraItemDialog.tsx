@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useRef } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -133,7 +134,7 @@ const RegistrarCompraItemDialog: React.FC<RegistrarCompraItemDialogProps> = ({
       numero_comprobante: '',
       ruc_proveedor: '',
       razon_social: '',
-      fecha_emision: new Date().toISOString().split('T')[0],
+      fecha_emision: getFechaActual(),
       monto_comprobante: 0,
     },
     mode: 'onBlur',
@@ -153,7 +154,7 @@ const RegistrarCompraItemDialog: React.FC<RegistrarCompraItemDialogProps> = ({
         numero_comprobante: '',
         ruc_proveedor: '',
         razon_social: '',
-        fecha_emision: new Date().toISOString().split('T')[0],
+        fecha_emision: getFechaActual(),
         monto_comprobante: 0,
       });
       setArchivoVoucher(null);

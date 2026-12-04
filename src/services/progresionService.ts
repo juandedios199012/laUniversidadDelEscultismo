@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { supabase } from '../lib/supabase';
+import { aFechaISO } from '@/utils/dateUtils';
 
 // ============================================================================
 // TIPOS E INTERFACES
@@ -604,7 +605,7 @@ export class ProgresionService {
     const { data, error } = await supabase.rpc('asignar_etapa_scout', {
       p_scout_id: scoutId,
       p_etapa_codigo: etapaCodigo,
-      p_ceremonia_investidura: ceremoniaInvestidura?.toISOString().split('T')[0] || null
+      p_ceremonia_investidura: ceremoniaInvestidura ? aFechaISO(ceremoniaInvestidura) : null
     });
     
     if (error) {

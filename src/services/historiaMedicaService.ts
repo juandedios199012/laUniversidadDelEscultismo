@@ -7,6 +7,7 @@
  */
 
 import { supabase } from '@/lib/supabase';
+import { getFechaActual } from '@/utils/dateUtils';
 
 // ============= Tipos =============
 
@@ -223,7 +224,7 @@ export class HistoriaMedicaService {
       }));
       
       const payload = {
-        fecha_llenado: data.cabecera?.fecha_llenado || new Date().toISOString().split('T')[0],
+        fecha_llenado: data.cabecera?.fecha_llenado || getFechaActual(),
         lugar_nacimiento: data.cabecera?.lugar_nacimiento || '',
         estatura_cm: data.cabecera?.estatura_cm?.toString() || '',
         peso_kg: data.cabecera?.peso_kg?.toString() || '',
@@ -355,7 +356,7 @@ export class HistoriaMedicaService {
     return {
       cabecera: {
         persona_id: formData.personaId || '',
-        fecha_llenado: formData.fechaLlenado || new Date().toISOString().split('T')[0],
+        fecha_llenado: formData.fechaLlenado || getFechaActual(),
         lugar_nacimiento: formData.lugarNacimiento,
         estatura_cm: formData.estaturaCm ? parseFloat(formData.estaturaCm) : undefined,
         peso_kg: formData.pesoKg ? parseFloat(formData.pesoKg) : undefined,

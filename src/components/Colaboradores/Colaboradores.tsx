@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePermissions } from '../../contexts/PermissionsContext';
 import {
@@ -288,7 +289,7 @@ export const Colaboradores: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Colaboradores_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `Colaboradores_${getFechaActual()}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (error) {

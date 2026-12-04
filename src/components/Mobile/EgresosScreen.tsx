@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
+import { getFechaActual } from '@/utils/dateUtils';
 import { Wallet, Camera, X, Check, Receipt, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -13,8 +15,7 @@ import {
 // Registro rápido de egresos del módulo Finanzas desde mobile.
 // Mismo flujo que NuevaTransaccionDialog (web) sin la opción de préstamo.
 
-const hoy = () => new Date().toISOString().split('T')[0];
-const formatMonto = (monto: number) => `S/ ${Number(monto || 0).toFixed(2)}`;
+const hoy = () => getFechaActual();
 
 export default function EgresosScreen() {
   const [monto, setMonto] = useState('');

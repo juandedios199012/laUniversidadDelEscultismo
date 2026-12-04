@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { X, PackageMinus, Loader2, Check, CircleOff, Users } from 'lucide-react';
 import { useSalidaMasiva } from '../hooks/useSalidaMasiva';
 import type { InventarioItem } from '../../../lib/supabase';
@@ -95,7 +96,7 @@ export function PopUpSalidaMasiva({ item, onClose, onSuccess }: PopUpSalidaMasiv
                 <input
                   type="date"
                   value={fecha}
-                  max={new Date().toISOString().split('T')[0]}
+                  max={getFechaActual()}
                   onChange={e => setFecha(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-red-500"
                 />

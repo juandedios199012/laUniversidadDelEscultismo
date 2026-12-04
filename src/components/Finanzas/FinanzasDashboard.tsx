@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
 import { usePermissions } from '../../contexts/PermissionsContext';
 import { 
   DollarSign, 
@@ -164,12 +165,6 @@ const FinanzasDashboard: React.FC = () => {
     }
   };
 
-  const formatMonto = (monto: number): string => {
-    return new Intl.NumberFormat('es-PE', {
-      style: 'currency',
-      currency: 'PEN',
-    }).format(monto);
-  };
 
   const prestamosPendientes = prestamos.filter(p => p.estado === 'PENDIENTE' || p.estado === 'PARCIAL');
 

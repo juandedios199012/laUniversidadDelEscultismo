@@ -13,6 +13,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
+import { getFechaActual } from '@/utils/dateUtils';
 import {
   Dialog,
   DialogContent,
@@ -54,8 +56,6 @@ interface MovimientoPersonaDialogProps {
 
 const OTRO = '__OTRO__';
 
-const formatMonto = (monto: number): string =>
-  new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(monto);
 
 const MovimientoPersonaDialog: React.FC<MovimientoPersonaDialogProps> = ({
   open,
@@ -74,7 +74,7 @@ const MovimientoPersonaDialog: React.FC<MovimientoPersonaDialogProps> = ({
   const [cantidad, setCantidad] = useState<string>('');
   const [precioUnitarioSnapshot, setPrecioUnitarioSnapshot] = useState<number | undefined>(undefined);
   const [gananciaUnitariaSnapshot, setGananciaUnitariaSnapshot] = useState<number | undefined>(undefined);
-  const [fecha, setFecha] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [fecha, setFecha] = useState<string>(getFechaActual());
   const [guardando, setGuardando] = useState(false);
   const [conceptosDisponibles, setConceptosDisponibles] = useState<ConceptoFinanzas[]>([]);
 
@@ -100,7 +100,7 @@ const MovimientoPersonaDialog: React.FC<MovimientoPersonaDialogProps> = ({
       setCantidad('');
       setPrecioUnitarioSnapshot(undefined);
       setGananciaUnitariaSnapshot(undefined);
-      setFecha(new Date().toISOString().split('T')[0]);
+      setFecha(getFechaActual());
     }
   }, [open, personaInicial, movimientoEditar]);
 

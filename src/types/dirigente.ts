@@ -1,3 +1,4 @@
+import { getFechaActual } from '@/utils/dateUtils';
 /**
  * Tipos para el módulo de Dirigentes
  * Basado en formato DNGI-02 - Registro Institucional para Adultos Voluntarios
@@ -386,7 +387,7 @@ export const FORMULARIO_INICIAL: FormularioDirigente = {
   fecha_sfh1: '',
   aprobo_sfh1: false,
   tipo_membresia: 'REGISTRO_ANUAL_REGULAR',
-  fecha_inicio_membresia: new Date().toISOString().split('T')[0],
+  fecha_inicio_membresia: getFechaActual(),
   acepta_politica_proteccion: false,
   acepta_codigo_conducta: false,
   autoriza_cuenta_institucional: false,

@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { FileSpreadsheet, Award, Users, CheckCircle, Clock } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
@@ -188,7 +189,7 @@ export const EspecialidadesExcelReport: React.FC<EspecialidadesExcelReportProps>
 
       // Generar buffer y descargar
       const buffer = await workbook.xlsx.writeBuffer();
-      const fecha = new Date().toISOString().split('T')[0];
+      const fecha = getFechaActual();
       const rama = filterRama ? `_${filterRama}` : '';
       const blob = new Blob([buffer], { 
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 

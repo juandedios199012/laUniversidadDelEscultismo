@@ -3,6 +3,7 @@
  */
 
 import React, { useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -39,10 +40,11 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { 
-  FinanzasService, 
+import {
+  FinanzasService,
   MetodoPago,
   METODOS_PAGO,
+  TIPOS_PRESTAMISTA,
 } from '@/services/finanzasService';
 
 // Schema de validación
@@ -67,12 +69,6 @@ interface NuevoPrestamoDialogProps {
   onSuccess: () => void;
 }
 
-const TIPOS_PRESTAMISTA = [
-  { value: 'DIRIGENTE', label: 'Dirigente', emoji: '🎖️' },
-  { value: 'PADRE', label: 'Padre de Familia', emoji: '👨‍👩‍👧' },
-  { value: 'SCOUT', label: 'Scout', emoji: '⚜️' },
-  { value: 'EXTERNO', label: 'Externo', emoji: '👤' },
-];
 
 const NuevoPrestamoDialog: React.FC<NuevoPrestamoDialogProps> = ({
   open,
@@ -86,7 +82,7 @@ const NuevoPrestamoDialog: React.FC<NuevoPrestamoDialogProps> = ({
     defaultValues: {
       monto: 0,
       concepto: '',
-      fecha_prestamo: new Date().toISOString().split('T')[0],
+      fecha_prestamo: getFechaActual(),
       fecha_vencimiento: '',
       prestamista_nombre: '',
       prestamista_tipo: 'PADRE',

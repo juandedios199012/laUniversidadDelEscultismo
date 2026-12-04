@@ -10,6 +10,7 @@
  */
 
 import { useState, useCallback, useEffect } from "react";
+import { getFechaActual } from '@/utils/dateUtils';
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { usePermissions } from "@/contexts/PermissionsContext";
@@ -443,7 +444,7 @@ export function ScoutFormWizard({ scout, onSuccess, onCancel }: ScoutFormWizardP
           // ✅ Guardar patrulla en miembros_patrulla (tabla separada)
           if (data.patrulla_id) {
             try {
-              const hoy = new Date().toISOString().split('T')[0];
+              const hoy = getFechaActual();
               console.log('🔄 Guardando patrulla. Scout:', scout.id, 'Patrulla:', data.patrulla_id, 'Cargo:', data.cargo_patrulla, 'Fecha:', hoy);
               
               // Paso 1: Marcar TODAS las membresías activas de este scout como inactivas

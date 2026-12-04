@@ -133,7 +133,14 @@ export interface ReporteFinancieroData {
   costoPorParticipante: number;
   // Resumen
   cuotasEsperadas: number;
+  /** Cuotas cobradas (scouts + patrullas externas). */
   recaudado: number;
+  /** Capital: adelantos de tesorería, préstamos, donaciones y otros (199). */
+  capital?: number;
+  /** Devuelto de adelantos y préstamos (sale de la caja). */
+  devoluciones?: number;
+  /** Adelantos y préstamos que falta devolver. */
+  porDevolver?: number;
   totalEstimado: number;
   totalGastado: number;
   totalPendienteCompra: number;

@@ -22,6 +22,7 @@
  */
 
 import ExcelJS from 'exceljs';
+import { getFechaActual } from '@/utils/dateUtils';
 import { saveAs } from 'file-saver';
 import { parseLocalDate } from '../../../lib/utils';
 
@@ -311,7 +312,7 @@ export async function generateScoutsExcel(
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
     });
     
-    const fileName = `Scouts_GrupoLima12_${new Date().toISOString().split('T')[0]}.xlsx`;
+    const fileName = `Scouts_GrupoLima12_${getFechaActual()}.xlsx`;
     saveAs(blob, fileName);
     
     return { success: true, fileName };

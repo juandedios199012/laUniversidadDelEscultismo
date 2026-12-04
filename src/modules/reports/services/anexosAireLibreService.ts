@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { generateAndDownloadPDF, formatDate } from './pdfService';
 import { ReportGenerationResult, ReportStatus } from '../types/reportTypes';
 import {
@@ -16,6 +17,7 @@ import {
   ESTADOS_ACTIVIDAD_EXTERIOR,
 } from '@/services/actividadesExteriorService';
 import { RubrosService, etiquetaCatalogo, type Rubro } from '@/services/rubrosService';
+import { FinanzasActividadService, type CajaActividad } from '@/services/finanzasActividadService';
 import { DirigenteService } from '@/services/dirigenteService';
 import { ParticipantesExternosService, totalesPagosExternos } from '@/services/participantesExternosService';
 import { Aprobador } from '@/services/aprobadoresService';
@@ -101,7 +103,7 @@ function rangoFechas(actividad: ActividadExteriorCompleta): { inicio: string; fi
 
 function nombreArchivo(prefijo: string, actividad: ActividadExteriorCompleta): string {
   const slug = actividad.nombre.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_]/g, '');
-  return `${prefijo}_${slug}_${new Date().toISOString().split('T')[0]}`;
+  return `${prefijo}_${slug}_${getFechaActual()}`;
 }
 
 export interface OpcionesAnexo {
@@ -279,7 +281,7 @@ function aItemReporte(item: DetallePresupuestoItem, usarReal: boolean, rubros: r
  */
 export async function generarReporteFinanciero(actividadId: string): Promise<ReportGenerationResult> {
   try {
-    const [actividad, detalle, pagosExternos, catalogo] = await Promise.all([
+    const [actividad, detalle, pagosExternos, catalogo, caja] = await Promise.all([
       ActividadesExteriorService.obtenerActividad(actividadId),
       ActividadesExteriorService.obtenerDetallePresupuesto(actividadId),
       // Pagos de patrullas externas: misma actividad, mismos totales (DRY).
@@ -288,6 +290,8 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
       // Incluye los inactivos: registros antiguos siguen mostrando su nombre.
       // Si falla, el reporte sale igual mostrando los códigos.
       RubrosService.listar(false).catch(() => [] as Rubro[]),
+      // Capital y devoluciones (199). Sin permiso o sin datos → el reporte sale solo con cuotas.
+      FinanzasActividadService.obtenerCaja(actividadId).catch(() => null as CajaActividad | null),
     ]);
     const totalesExternos = totalesPagosExternos(pagosExternos);
     const { inicio, fin } = rangoFechas(actividad);
@@ -329,6 +333,11 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
         (acc, p) => acc + (p.monto_a_pagar ?? actividad.costo_por_participante ?? 0), 0,
       ) + totalesExternos.esperado,
       recaudado: participantes.reduce((acc, p) => acc + (p.monto_pagado || 0), 0) + totalesExternos.recaudado,
+      capital: caja
+        ? caja.ingresos.adelantos + caja.ingresos.prestamos + caja.ingresos.donaciones + caja.ingresos.otros
+        : 0,
+      devoluciones: caja?.devoluciones ?? 0,
+      porDevolver: caja?.por_devolver.total ?? 0,
       totalEstimado: detalle.reduce((acc, it) => acc + (Number(it.subtotal_estimado) || 0), 0),
       totalGastado: categorias.reduce((acc, c) => acc + c.real, 0),
       totalPendienteCompra: itemsPendientes.reduce((acc, it) => acc + it.subtotalEstimado, 0),

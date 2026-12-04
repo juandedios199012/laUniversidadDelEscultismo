@@ -63,8 +63,8 @@ export const AIRE_LIBRE_TABS_CONFIG: {
   { tab: 'tab_participantes', label: 'Participantes', icon: '👥', descripcion: 'Inscripciones y pagos', acciones_relacionadas: ['inscribir_participantes', 'gestionar_pagos', 'gestionar_autorizaciones'] },
   { tab: 'tab_patrullas', label: 'Patrullas', icon: '🏕️', descripcion: 'Organización de patrullas' },
   { tab: 'tab_subcampos', label: 'Sub Campos', icon: '🚩', descripcion: 'División en sub campos' },
-  { tab: 'tab_presupuesto', label: 'Presupuesto', icon: '💰', descripcion: 'Planificación financiera', acciones_relacionadas: ['aprobar_gastos'] },
-  { tab: 'tab_compras', label: 'Compras', icon: '🛒', descripcion: 'Registro de compras', acciones_relacionadas: ['registrar_compras'] },
+  { tab: 'tab_presupuesto', label: 'Finanzas › Caja y presupuesto', icon: '💰', descripcion: 'Pestaña Finanzas: caja, ingresos y presupuesto por rubro', acciones_relacionadas: ['aprobar_gastos'] },
+  { tab: 'tab_compras', label: 'Finanzas › Gastos', icon: '🛒', descripcion: 'Pestaña Finanzas: compras directas', acciones_relacionadas: ['registrar_compras'] },
   { tab: 'tab_menu', label: 'Menú', icon: '🍽️', descripcion: 'Planificación de comidas' },
   { tab: 'tab_logistica', label: 'Logística', icon: '📦', descripcion: 'Coordinación logística' },
   { tab: 'tab_inventario', label: 'Inventario', icon: '🎒', descripcion: 'Control de equipos y materiales', acciones_relacionadas: ['transferir_inventario', 'devolver_inventario', 'registrar_incidentes'] },
@@ -79,7 +79,7 @@ export const AIRE_LIBRE_ACCIONES_CONFIG: {
   tab_relacionada?: SubAccionAireLibre;
 }[] = [
   { accion: 'inscribir_participantes', label: 'Inscribir Participantes', descripcion: 'Agregar scouts a la actividad', tab_relacionada: 'tab_participantes' },
-  { accion: 'gestionar_pagos', label: 'Gestionar Pagos', descripcion: 'Registrar pagos de participantes', tab_relacionada: 'tab_participantes' },
+  { accion: 'gestionar_pagos', label: 'Gestionar Pagos', descripcion: 'Registrar cuotas, capital (adelantos, préstamos, donaciones) y devoluciones', tab_relacionada: 'tab_participantes' },
   { accion: 'gestionar_autorizaciones', label: 'Gestionar Autorizaciones', descripcion: 'Control de autorizaciones firmadas', tab_relacionada: 'tab_participantes' },
   { accion: 'registrar_compras', label: 'Registrar Compras', descripcion: 'Agregar gastos y compras', tab_relacionada: 'tab_compras' },
   { accion: 'aprobar_gastos', label: 'Aprobar Gastos', descripcion: 'Autorizar gastos del presupuesto', tab_relacionada: 'tab_presupuesto' },

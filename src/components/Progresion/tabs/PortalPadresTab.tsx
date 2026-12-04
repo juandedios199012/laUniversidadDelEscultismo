@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import {
   Award,
   Calendar,
@@ -133,7 +134,7 @@ const PortalPadresTab: React.FC<PortalPadresTabProps> = ({ loading, scouts }) =>
   useEffect(() => {
     if (subTab !== 'eventos') return;
     setLoadingEventos(true);
-    const today = new Date().toISOString().split('T')[0];
+    const today = getFechaActual();
     (async () => {
       try {
         const { data, error } = await supabase

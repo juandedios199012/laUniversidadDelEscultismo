@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { Check, Edit2, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { ConceptoFinanzas, FinanzasService } from '../../services/finanzasService';
 
@@ -13,7 +14,7 @@ const ModalConcepto: React.FC<ModalConceptoProps> = ({ conceptoEditar, onCerrar,
   const [requiereCantidad, setRequiereCantidad] = useState(conceptoEditar?.requiere_cantidad ?? false);
   const [precioUnitario, setPrecioUnitario] = useState(conceptoEditar?.precio_unitario?.toString() ?? '');
   const [gananciaUnitaria, setGananciaUnitaria] = useState(conceptoEditar?.ganancia_unitaria?.toString() ?? '');
-  const [fecha, setFecha] = useState(conceptoEditar?.fecha ?? new Date().toISOString().split('T')[0]);
+  const [fecha, setFecha] = useState(conceptoEditar?.fecha ?? getFechaActual());
   const [activo, setActivo] = useState(conceptoEditar?.activo ?? true);
   const [esMembresiaAnual, setEsMembresiaAnual] = useState(conceptoEditar?.es_membresia_anual ?? false);
   const [guardando, setGuardando] = useState(false);

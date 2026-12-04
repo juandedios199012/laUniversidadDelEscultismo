@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -248,7 +249,6 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
   // Calcular totales
   const totalPresupuestado = materiales.reduce((sum, m) => sum + (m.subtotal || 0), 0);
 
-  const formatMonto = (monto: number) => `S/ ${monto.toFixed(2)}`;
 
   if (loading) {
     return (

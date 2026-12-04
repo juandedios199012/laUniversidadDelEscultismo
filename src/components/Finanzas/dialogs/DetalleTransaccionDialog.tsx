@@ -3,6 +3,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
 import { 
   Calendar,
   Edit2,
@@ -40,24 +41,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { 
-  FinanzasService, 
+import {
+  FinanzasService,
   Transaccion,
   CategoriaFinanzas,
   MetodoPago,
   CATEGORIAS_INGRESO,
   CATEGORIAS_EGRESO,
   METODOS_PAGO,
+  TIPOS_PRESTAMISTA,
+  ORIGENES_TRANSACCION,
+  esDeActividad,
 } from '@/services/finanzasService';
 import { toast } from 'sonner';
 
 // Tipos de prestamista
-const TIPOS_PRESTAMISTA = [
-  { value: 'DIRIGENTE', label: 'Dirigente', emoji: '👨‍🏫' },
-  { value: 'PADRE', label: 'Padre de Familia', emoji: '👨‍👩‍👧' },
-  { value: 'SCOUT', label: 'Scout', emoji: '⚜️' },
-  { value: 'EXTERNO', label: 'Persona Externa', emoji: '👤' },
-];
 
 interface DetalleTransaccionDialogProps {
   transaccion: Transaccion | null;
@@ -265,12 +263,6 @@ const DetalleTransaccionDialog: React.FC<DetalleTransaccionDialogProps> = ({
     onOpenChange(false);
   };
 
-  const formatMonto = (monto: number): string => {
-    return new Intl.NumberFormat('es-PE', {
-      style: 'currency',
-      currency: 'PEN',
-    }).format(monto);
-  };
 
   const esIngreso = detalleCompleto?.tipo === 'INGRESO' || detalleCompleto?.tipo === 'PRESTAMO_RECIBIDO';
   const categorias = esIngreso ? CATEGORIAS_INGRESO : CATEGORIAS_EGRESO;
@@ -294,7 +286,7 @@ const DetalleTransaccionDialog: React.FC<DetalleTransaccionDialogProps> = ({
               )}
               {modoEdicion ? 'Editar Transacción' : 'Detalle de Transacción'}
             </DialogTitle>
-            {!modoEdicion && (
+            {!modoEdicion && !(detalleCompleto && esDeActividad(detalleCompleto)) && (
               <Button 
                 variant="outline" 
                 size="sm"
@@ -308,6 +300,12 @@ const DetalleTransaccionDialog: React.FC<DetalleTransaccionDialogProps> = ({
           <DialogDescription>
             {esIngreso ? 'Ingreso' : 'Egreso'} registrado el {detalleCompleto?.fecha_transaccion}
           </DialogDescription>
+          {detalleCompleto && esDeActividad(detalleCompleto) && (
+            <p role="note" className="mt-2 rounded-md bg-blue-50 border border-blue-200 p-2 text-sm text-blue-800">
+              🏕️ {detalleCompleto.origen_tipo ? ORIGENES_TRANSACCION[detalleCompleto.origen_tipo] : ''} de la actividad
+              <strong> {detalleCompleto.actividad_nombre}</strong>. Se modifica desde Aire Libre; aquí es solo lectura.
+            </p>
+          )}
         </DialogHeader>
 
         {loading ? (

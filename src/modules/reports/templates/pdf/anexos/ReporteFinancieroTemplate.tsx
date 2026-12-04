@@ -187,7 +187,11 @@ export const ReporteFinancieroTemplate: React.FC<ReporteFinancieroTemplateProps>
 
   const pendienteCobro = Math.max(data.cuotasEsperadas - data.recaudado, 0);
   const diferenciaPlan = data.totalGastado - data.totalEstimado;
-  const saldo = data.recaudado - data.totalGastado;
+  const capital = data.capital ?? 0;
+  const devoluciones = data.devoluciones ?? 0;
+  const porDevolver = data.porDevolver ?? 0;
+  // Mismo cálculo que la caja de la actividad (api_obtener_caja_actividad)
+  const saldo = data.recaudado + capital - data.totalGastado - devoluciones;
   const saldoProyectado = saldo - data.totalPendienteCompra;
 
   const colorSigno = (valor: number) => (valor >= 0 ? colors.success : colors.error);
@@ -223,7 +227,8 @@ export const ReporteFinancieroTemplate: React.FC<ReporteFinancieroTemplateProps>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={[anexoStyles.table, { width: '50%' }]}>
             {filaResumen('Cuotas esperadas', formatMonto(data.cuotasEsperadas))}
-            {filaResumen('Recaudado', formatMonto(data.recaudado), { color: colors.success })}
+            {filaResumen('Recaudado (cuotas)', formatMonto(data.recaudado), { color: colors.success })}
+            {capital > 0 && filaResumen('Capital (adelantos, préstamos, donaciones)', formatMonto(capital), { color: colors.success })}
             {filaResumen('Pendiente de cobro', formatMonto(pendienteCobro), {
               color: pendienteCobro > 0 ? colors.warning : colors.dark,
               ultima: true,
@@ -243,11 +248,15 @@ export const ReporteFinancieroTemplate: React.FC<ReporteFinancieroTemplateProps>
           </View>
         </View>
         <View style={anexoStyles.table}>
+          {devoluciones > 0 && filaResumen('Devuelto de adelantos y préstamos', formatMonto(devoluciones))}
           {filaResumen(
-            saldo >= 0 ? 'SALDO A FAVOR (Recaudado - Gastado)' : 'SALDO EN CONTRA (Recaudado - Gastado)',
+            saldo >= 0 ? 'SALDO A FAVOR (Ingresos - Gastos - Devoluciones)' : 'SALDO EN CONTRA (Ingresos - Gastos - Devoluciones)',
             formatMonto(Math.abs(saldo)),
-            { color: colorSigno(saldo), destacado: true, ultima: data.totalPendienteCompra === 0 },
+            { color: colorSigno(saldo), destacado: true, ultima: data.totalPendienteCompra === 0 && porDevolver === 0 },
           )}
+          {porDevolver > 0 && filaResumen('Por devolver (adelantos y préstamos)', formatMonto(porDevolver), {
+            color: colors.warning, ultima: data.totalPendienteCompra === 0,
+          })}
           {data.totalPendienteCompra > 0 && filaResumen('Pendiente por comprar (estimado)', formatMonto(data.totalPendienteCompra))}
           {data.totalPendienteCompra > 0 && filaResumen(
             'Saldo proyectado (si se compra lo pendiente)',

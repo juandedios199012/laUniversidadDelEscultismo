@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
 import {
   Search,
   Plus,
@@ -37,8 +38,6 @@ import {
 import MovimientoPersonaDialog from '../dialogs/MovimientoPersonaDialog';
 import { usePermissions } from '@/contexts/PermissionsContext';
 
-const formatMonto = (monto: number): string =>
-  new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(monto);
 
 interface CuentasPersonasTabProps {
   puedeCrear: boolean;

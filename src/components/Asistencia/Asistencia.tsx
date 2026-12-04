@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { 
 	Calendar, Save, Plus, Eye, Trash2, 
 	TrendingUp, BarChart3, CheckCircle, Users, FileText, AlertTriangle
@@ -164,7 +165,7 @@ export default function Asistencia() {
 				actividad_id: selectedPrograma?.id || '',
 				scout_id,
 				estado_asistencia: estadoMap[estado] || 'PRESENTE',
-				fecha: selectedPrograma?.fecha || new Date().toISOString().split('T')[0],
+				fecha: selectedPrograma?.fecha || getFechaActual(),
 				registrado_por: user.id
 			}));
 			console.log('💾 Guardando asistencia masiva:', registros);
@@ -194,7 +195,7 @@ export default function Asistencia() {
 
 	// Formularios
 	const [] = useState<ReunionFormData>({
-		fecha: new Date().toISOString().split('T')[0],
+		fecha: getFechaActual(),
 		titulo: '',
 		descripcion: '',
 		rama: '',
@@ -440,7 +441,7 @@ export default function Asistencia() {
 				hora_llegada: asistenciaFormData.hora_llegada || undefined,
 				observaciones: asistenciaFormData.observaciones || undefined,
 				registrado_por: user.id,
-				fecha: selectedReunion?.fecha || new Date().toISOString().split('T')[0]
+				fecha: selectedReunion?.fecha || getFechaActual()
 			});
       
 			if (result.success) {

@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -304,7 +305,6 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
   const diferenciaGastado = totalGastado - totalEstimadoPagados;
   const itemsCriticos = items.filter(i => i.es_critico);
 
-  const formatMonto = (monto: number) => `S/ ${monto.toFixed(2)}`;
 
   if (loading) {
     return (

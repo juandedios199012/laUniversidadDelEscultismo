@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -418,7 +419,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({
         doc.text(`Pág. ${p} / ${totalPages}`, W - M, 293.5, { align: 'right' });
       }
 
-      doc.save(`dashboard-progresion-${new Date().toISOString().split('T')[0]}.pdf`);
+      doc.save(`dashboard-progresion-${getFechaActual()}.pdf`);
     } catch (e) {
       console.error('Error exportando PDF:', e);
     } finally {

@@ -8,6 +8,7 @@
  */
 
 import { pdf } from '@react-pdf/renderer';
+import { getFechaActual } from '@/utils/dateUtils';
 import { Colaborador, CARGOS_LABELS, TIPOS_MEMBRESIA_LABELS } from '../../types/colaborador';
 import ColaboradorRegistroTemplate from '../../modules/reports/templates/pdf/ColaboradorRegistroTemplate';
 import { parseLocalDate } from '../../lib/utils';
@@ -39,7 +40,7 @@ export async function descargarPDFColaborador(colaborador: Colaborador) {
 
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Colaborador_${colaborador.persona.apellidos}_${colaborador.persona.nombres}_${new Date().toISOString().split('T')[0]}.pdf`;
+    link.download = `Colaborador_${colaborador.persona.apellidos}_${colaborador.persona.nombres}_${getFechaActual()}.pdf`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -299,7 +300,7 @@ export async function descargarWordColaborador(colaborador: Colaborador) {
 
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Colaborador_${colaborador.persona.apellidos}_${colaborador.persona.nombres}_${new Date().toISOString().split('T')[0]}.doc`;
+    link.download = `Colaborador_${colaborador.persona.apellidos}_${colaborador.persona.nombres}_${getFechaActual()}.doc`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

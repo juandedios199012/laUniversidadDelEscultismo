@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { getFechaActual, formatearFecha } from '@/utils/dateUtils';
 import { 
   ShoppingCart, 
   Receipt, 
@@ -40,7 +41,9 @@ import {
   ActividadesExteriorService,
   ItemPresupuestoActividad,
   TIPOS_COMPROBANTE,
+  type CompraActividad,
 } from '@/services/actividadesExteriorService';
+import { METODOS_PAGO } from '@/services/finanzasService';
 import { RubrosService, etiquetaCatalogo, type Rubro } from '@/services/rubrosService';
 import { toast } from 'sonner';
 
@@ -50,15 +53,9 @@ interface RegistrarCompraDialogProps {
   actividadId: string;
   presupuesto: ItemPresupuestoActividad[];
   onSuccess: () => void;
+  /** Compra a editar. null/undefined = registrar una nueva. */
+  compra?: CompraActividad | null;
 }
-
-const METODOS_PAGO = [
-  { value: 'EFECTIVO', label: 'Efectivo', emoji: '💵' },
-  { value: 'TRANSFERENCIA', label: 'Transferencia', emoji: '🏦' },
-  { value: 'YAPE', label: 'Yape', emoji: '📱' },
-  { value: 'PLIN', label: 'Plin', emoji: '📲' },
-  { value: 'TARJETA', label: 'Tarjeta', emoji: '💳' },
-];
 
 const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
   open,
@@ -66,7 +63,9 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
   actividadId,
   presupuesto,
   onSuccess,
+  compra = null,
 }) => {
+  const esEdicion = !!compra;
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [guardando, setGuardando] = useState(false);
   const [progreso, setProgreso] = useState(0);
@@ -84,7 +83,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
   const [precioUnitario, setPrecioUnitario] = useState('');
   const [proveedor, setProveedor] = useState('');
   const [presupuestoItemId, setPresupuestoItemId] = useState<string>('');
-  const [fechaCompra, setFechaCompra] = useState(new Date().toISOString().split('T')[0]);
+  const [fechaCompra, setFechaCompra] = useState(getFechaActual());
   const [tipoComprobante, setTipoComprobante] = useState('BOLETA');
   const [numeroComprobante, setNumeroComprobante] = useState('');
   const [metodoPago, setMetodoPago] = useState('EFECTIVO');
@@ -114,6 +113,27 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
       .catch(() => setErrorCategorias(true));
   }, [open]);
 
+  // Editar: precarga los datos de la compra (antes "Editar" abría el
+  // formulario vacío y terminaba registrando una compra nueva)
+  useEffect(() => {
+    if (!open || !compra) return;
+    setStep(1);
+    setConcepto(compra.concepto);
+    setDescripcion(compra.descripcion ?? '');
+    setCategoria(compra.categoria ?? '');
+    setCantidad(String(compra.cantidad ?? 1));
+    setPrecioUnitario(String(compra.precio_unitario ?? ''));
+    setProveedor(compra.proveedor ?? '');
+    setPresupuestoItemId('');
+    setFechaCompra(compra.fecha_compra?.slice(0, 10) || getFechaActual());
+    setTipoComprobante(compra.tipo_comprobante || 'BOLETA');
+    setNumeroComprobante(compra.numero_comprobante ?? '');
+    setMetodoPago(compra.metodo_pago || 'EFECTIVO');
+    setNotas(compra.notas ?? '');
+    setComprobante(null);
+    setComprobantePreview(null);
+  }, [open, compra]);
+
   // Si la categoría elegida no está activa (p. ej. viene de un ítem del
   // presupuesto o fue desactivada), se muestra igual para no perderla
   const categoriaFueraDeCatalogo =
@@ -128,7 +148,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
     setPrecioUnitario('');
     setProveedor('');
     setPresupuestoItemId('');
-    setFechaCompra(new Date().toISOString().split('T')[0]);
+    setFechaCompra(getFechaActual());
     setTipoComprobante('BOLETA');
     setNumeroComprobante('');
     setMetodoPago('EFECTIVO');
@@ -285,8 +305,8 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
         }
       }
 
-      // 2. Registrar compra
-      await ActividadesExteriorService.registrarCompra(actividadId, {
+      // 2. Registrar o actualizar la compra (el comprobante solo cambia si se subió uno nuevo)
+      const datos = {
         concepto,
         descripcion: descripcion || undefined,
         categoria: categoria || undefined,
@@ -300,10 +320,15 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
         numero_comprobante: numeroComprobante || undefined,
         metodo_pago: metodoPago,
         notas: notas || undefined,
-      });
+      };
+      if (compra) {
+        await ActividadesExteriorService.actualizarCompra(compra.id, datos);
+      } else {
+        await ActividadesExteriorService.registrarCompra(actividadId, datos);
+      }
       setProgreso(100);
 
-      toast.success(`Compra registrada: S/ ${montoTotal.toFixed(2)}`);
+      toast.success(`${compra ? 'Compra actualizada' : 'Compra registrada'}: S/ ${montoTotal.toFixed(2)}`);
       onSuccess();
       handleClose();
     } catch (error: any) {
@@ -317,7 +342,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
 
   const getStepTitle = () => {
     switch (step) {
-      case 1: return 'Datos de la Compra';
+      case 1: return esEdicion ? 'Editar compra' : 'Datos de la Compra';
       case 2: return 'Comprobante';
       case 3: return 'Confirmar';
       default: return '';
@@ -701,7 +726,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
                   )}
                   
                   <div className="text-muted-foreground">Fecha:</div>
-                  <div>{new Date(fechaCompra).toLocaleDateString('es-PE')}</div>
+                  <div>{formatearFecha(fechaCompra)}</div>
                   
                   <div className="text-muted-foreground">Pago:</div>
                   <div>{METODOS_PAGO.find(m => m.value === metodoPago)?.label}</div>
@@ -778,7 +803,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
               ) : (
                 <>
                   <Check className="h-4 w-4 mr-2" />
-                  Registrar Compra
+                  {esEdicion ? 'Guardar cambios' : 'Registrar Compra'}
                 </>
               )}
             </Button>

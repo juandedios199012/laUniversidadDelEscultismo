@@ -45,7 +45,32 @@ export interface Transaccion {
   notas?: string;
   responsable_nombre?: string;
   evidencias_count?: number;
+  /** Actividad de Aire Libre asociada (migración 199). */
+  actividad_id?: string | null;
+  actividad_nombre?: string | null;
+  /**
+   * De dónde viene (200). NULL = registrada en Finanzas.
+   * Con valor = la escribe Aire Libre: en Finanzas es de solo lectura.
+   */
+  origen_tipo?: OrigenTransaccion | null;
+  rubro_nombre?: string | null;
+  rubro_icono?: string | null;
 }
+
+export type OrigenTransaccion =
+  | 'FONDO_ACTIVIDAD' | 'CUOTA_SCOUT' | 'CUOTA_PATRULLA_EXTERNA' | 'COMPRA_ACTIVIDAD' | 'ITEM_ACTIVIDAD';
+
+/** Etiqueta del origen de un movimiento que escribe Aire Libre. */
+export const ORIGENES_TRANSACCION: Record<OrigenTransaccion, string> = {
+  FONDO_ACTIVIDAD: 'Capital de actividad',
+  CUOTA_SCOUT: 'Cuota de scout',
+  CUOTA_PATRULLA_EXTERNA: 'Cuota de patrulla externa',
+  COMPRA_ACTIVIDAD: 'Compra de actividad',
+  ITEM_ACTIVIDAD: 'Ítem comprado de actividad',
+};
+
+/** ¿Se edita desde Aire Libre (solo lectura en Finanzas)? */
+export const esDeActividad = (t: Pick<Transaccion, 'origen_tipo'>): boolean => !!t.origen_tipo;
 
 export interface NuevaTransaccion {
   tipo: TipoTransaccion;
@@ -65,7 +90,7 @@ export interface NuevaTransaccion {
   // Datos de préstamo (si aplica)
   prestamista_id?: string;
   prestamista_nombre?: string;
-  prestamista_tipo?: 'DIRIGENTE' | 'PADRE' | 'SCOUT' | 'EXTERNO';
+  prestamista_tipo?: TipoPrestamistaPersona;
   fecha_vencimiento?: string;
   motivo_prestamo?: string;
 }
@@ -210,6 +235,24 @@ export const CATEGORIAS_EGRESO: { value: CategoriaFinanzas; label: string; emoji
   { value: 'OTROS_EGRESOS', label: 'Otros Egresos', emoji: '💸' },
 ];
 
+/** Quién presta. TESORERIA = adelanto del grupo a una actividad (199). */
+export type TipoPrestamista = 'DIRIGENTE' | 'PADRE' | 'SCOUT' | 'EXTERNO' | 'TESORERIA';
+export type TipoPrestamistaPersona = Exclude<TipoPrestamista, 'TESORERIA'>;
+
+/** Única lista de tipos de prestamista (antes repetida en dos diálogos). */
+export const TIPOS_PRESTAMISTA: { value: TipoPrestamistaPersona; label: string; emoji: string }[] = [
+  { value: 'DIRIGENTE', label: 'Dirigente', emoji: '🎖️' },
+  { value: 'PADRE', label: 'Padre de Familia', emoji: '👨‍👩‍👧' },
+  { value: 'SCOUT', label: 'Scout', emoji: '⚜️' },
+  { value: 'EXTERNO', label: 'Persona externa', emoji: '👤' },
+];
+
+/** Etiqueta de cualquier tipo de prestamista (incluye la tesorería). */
+export const etiquetaPrestamista = (tipo?: string | null): string =>
+  tipo === 'TESORERIA'
+    ? '🏦 Tesorería del grupo'
+    : (TIPOS_PRESTAMISTA.find((t) => t.value === tipo)?.label ?? tipo ?? '');
+
 export const METODOS_PAGO: { value: MetodoPago; label: string; emoji: string }[] = [
   { value: 'EFECTIVO', label: 'Efectivo', emoji: '💵' },
   { value: 'YAPE', label: 'Yape', emoji: '📱' },
@@ -311,6 +354,8 @@ export class FinanzasService {
     cuentaId?: string;
     fechaInicio?: string;
     fechaFin?: string;
+    /** Solo los movimientos de una actividad de Aire Libre. */
+    actividadId?: string;
     limite?: number;
     offset?: number;
   } = {}): Promise<{ transacciones: Transaccion[]; total: number }> {
@@ -322,6 +367,7 @@ export class FinanzasService {
       p_fecha_fin: filtros.fechaFin || null,
       p_limite: filtros.limite || 50,
       p_offset: filtros.offset || 0,
+      p_actividad_id: filtros.actividadId || null,
     });
 
     if (error) throw error;

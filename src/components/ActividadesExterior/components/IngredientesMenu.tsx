@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { formatMonto } from '@/utils/formatoMoneda';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -256,7 +257,6 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
   const totalPendientes = ingredientes.filter(i => i.estado_compra === 'PENDIENTE').length;
   const totalComprados = ingredientes.filter(i => i.estado_compra === 'COMPRADO' || i.estado_compra === 'RECIBIDO').length;
 
-  const formatMonto = (monto: number) => `S/ ${monto.toFixed(2)}`;
 
   if (loading) {
     return (

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getFechaActual } from '@/utils/dateUtils';
 import { X, Package, AlertTriangle, Warehouse, Edit2, Smartphone } from 'lucide-react';
 import { usePersonasRegistradas } from '../hooks/usePersonasRegistradas';
 import { ComboboxUbicaciones } from './ComboboxUbicaciones';
@@ -62,7 +63,7 @@ export function PopUpRegistro({ onClose, onSave, itemToEdit }: PopUpRegistroProp
     situacionObservaciones:  itemToEdit?.observaciones ?? '',
     ubicacionInicial:        itemToEdit?.ubicacion ?? '',
     cantidadInicial:         itemToEdit?.cantidad_disponible ?? 1,
-    fechaIngreso:            new Date().toISOString().split('T')[0],
+    fechaIngreso:            getFechaActual(),
     valorUnitario:           itemToEdit?.valor_unitario ?? 0,
     visibleMobile:           itemToEdit?.visible_mobile ?? false,
   });

@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getFechaActual, formatearFecha } from '@/utils/dateUtils';
 import { supabase } from '@/lib/supabase';
 import {
   Dialog,
@@ -270,7 +271,7 @@ const GestionarAutorizacionDialog: React.FC<GestionarAutorizacionDialogProps> = 
         participante.id,
         estado,
         estado === 'FIRMADA' || estado === 'RECIBIDA' 
-          ? new Date().toISOString().split('T')[0] 
+          ? getFechaActual() 
           : undefined
       );
 
@@ -323,7 +324,7 @@ const GestionarAutorizacionDialog: React.FC<GestionarAutorizacionDialogProps> = 
             </div>
             {participante.fecha_autorizacion && (
               <p className="text-xs text-muted-foreground mt-2">
-                Fecha: {new Date(participante.fecha_autorizacion).toLocaleDateString('es-PE')}
+                Fecha: {formatearFecha(participante.fecha_autorizacion)}
               </p>
             )}
           </div>
