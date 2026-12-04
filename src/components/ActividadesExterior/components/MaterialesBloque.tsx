@@ -12,14 +12,10 @@ import {
   Plus,
   Trash2,
   Wrench,
-  Package,
   Check,
   X,
   Loader2,
   Edit2,
-  Archive,
-  ShoppingBag,
-  Gift,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -63,13 +59,11 @@ import {
   ActividadesExteriorService,
   MaterialBloque,
   UNIDADES_MEDIDA,
-  CATEGORIAS_MATERIAL,
   ESTADOS_MATERIAL,
-  FUENTES_MATERIAL,
-  CategoriaMaterial,
-  FuenteMaterial,
   EstadoMaterial,
 } from '@/services/actividadesExteriorService';
+import { CategoriasItemService, opcionesConActual, type CategoriaItem } from '@/services/rubrosService';
+import { costoItem, definicionModalidad, modalidadesPara, normalizarModalidad, requierePrecio } from '@/utils/modalidadesObtencion';
 
 // Schema de validación
 const materialSchema = z.object({
@@ -106,6 +100,15 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingData, setEditingData] = useState<Partial<MaterialFormData>>({});
+  // Categorías configurables (Configuración > Categorías de Ítems > Materiales)
+  const [categorias, setCategorias] = useState<CategoriaItem[]>([]);
+
+  useEffect(() => {
+    CategoriasItemService.listar('MATERIAL')
+      .then(setCategorias)
+      .catch(() => toast.error('No se pudieron cargar las categorías de materiales'));
+  }, []);
+  const infoCategoria = (codigo?: string | null) => categorias.find((c) => c.codigo === codigo);
 
   // Form para agregar material
   const form = useForm<MaterialFormData>({
@@ -155,8 +158,9 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
         categoria: data.categoria as any,
         unidad: data.unidad,
         cantidad: data.cantidad,
-        precio_unitario: data.precio_unitario,
-        fuente: data.fuente as any,
+        // Préstamo / Inventario / Donación no cuestan: no se guarda un precio oculto
+        precio_unitario: requierePrecio(data.fuente) ? data.precio_unitario : 0,
+        fuente: normalizarModalidad(data.fuente) as MaterialBloque['fuente'],
         descripcion: data.descripcion,
         proveedor: data.proveedor,
         es_consumible: data.es_consumible,
@@ -190,11 +194,11 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
       setSaving(true);
       await ActividadesExteriorService.actualizarMaterialBloque(editingId, {
         nombre: editingData.nombre,
-        categoria: editingData.categoria as CategoriaMaterial,
+        categoria: editingData.categoria,
         unidad: editingData.unidad,
         cantidad: editingData.cantidad,
         precio_unitario: editingData.precio_unitario,
-        fuente: editingData.fuente as FuenteMaterial,
+        fuente: editingData.fuente ? (normalizarModalidad(editingData.fuente) as MaterialBloque['fuente']) : undefined,
         descripcion: editingData.descripcion,
         proveedor: editingData.proveedor,
         es_consumible: editingData.es_consumible,
@@ -245,16 +249,6 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
   const totalPresupuestado = materiales.reduce((sum, m) => sum + (m.subtotal || 0), 0);
 
   const formatMonto = (monto: number) => `S/ ${monto.toFixed(2)}`;
-
-  // Icono de fuente
-  const getFuenteIcon = (fuente: string) => {
-    switch (fuente) {
-      case 'INVENTARIO': return <Archive className="h-3.5 w-3.5" />;
-      case 'PRESTAMO': return <Package className="h-3.5 w-3.5" />;
-      case 'DONACION': return <Gift className="h-3.5 w-3.5" />;
-      default: return <ShoppingBag className="h-3.5 w-3.5" />;
-    }
-  };
 
   if (loading) {
     return (
@@ -335,14 +329,14 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                   </TableCell>
                   <TableCell className="text-center">
                     <Badge variant="outline" className="text-xs">
-                      {CATEGORIAS_MATERIAL.find(c => c.value === material.categoria)?.emoji}{' '}
-                      {CATEGORIAS_MATERIAL.find(c => c.value === material.categoria)?.label}
+                      {infoCategoria(material.categoria)?.icono}{' '}
+                      {infoCategoria(material.categoria)?.descripcion ?? material.categoria}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-center">
                     <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
-                      {getFuenteIcon(material.fuente)}
-                      <span>{FUENTES_MATERIAL.find(f => f.value === material.fuente)?.label}</span>
+                      <span aria-hidden="true">{definicionModalidad(material.fuente).emoji}</span>
+                      <span>{definicionModalidad(material.fuente).etiqueta}</span>
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
@@ -515,9 +509,9 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {CATEGORIAS_MATERIAL.map((c) => (
-                            <SelectItem key={c.value} value={c.value}>
-                              {c.emoji} {c.label}
+                          {opcionesConActual(categorias, (c) => c.codigo === field.value).map((c) => (
+                            <SelectItem key={c.id} value={c.codigo}>
+                              {c.icono ? `${c.icono} ` : ''}{c.descripcion}{c.activo ? '' : ' (inactiva)'}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -532,7 +526,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                   name="fuente"
                   render={({ field }) => (
                     <FormItem>
-                      <Label>Fuente</Label>
+                      <Label>¿Cómo se consigue?</Label>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
@@ -540,9 +534,9 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {FUENTES_MATERIAL.map((f) => (
-                            <SelectItem key={f.value} value={f.value}>
-                              {f.emoji} {f.label}
+                          {modalidadesPara('MATERIAL').map((m) => (
+                            <SelectItem key={m.valor} value={m.valor}>
+                              {m.emoji} {m.etiqueta}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -600,8 +594,8 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                 />
               </div>
 
-              {/* Precio (solo si fuente es COMPRA) */}
-              {form.watch('fuente') === 'COMPRA' && (
+              {/* Precio (solo si la modalidad tiene costo) */}
+              {requierePrecio(form.watch('fuente')) && (
                 <FormField
                   control={form.control}
                   name="precio_unitario"
@@ -629,11 +623,11 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
               )}
 
               {/* Subtotal calculado */}
-              {form.watch('fuente') === 'COMPRA' && (
-                <div className="bg-muted/50 rounded-lg p-3 flex items-center justify-between">
+              {requierePrecio(form.watch('fuente')) && (
+                <div className="bg-muted/50 rounded-lg p-3 flex items-center justify-between" aria-live="polite">
                   <span className="text-sm text-muted-foreground">Subtotal:</span>
                   <span className="font-bold text-lg">
-                    {formatMonto((form.watch('cantidad') || 0) * (form.watch('precio_unitario') || 0))}
+                    {formatMonto(costoItem(form.watch('fuente'), form.watch('cantidad'), form.watch('precio_unitario')))}
                   </span>
                 </div>
               )}

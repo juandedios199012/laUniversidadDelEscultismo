@@ -6,8 +6,8 @@ import { RegistroScoutPage as ScoutsPage } from './components/RegistroScout/v2';
 import ConfiguracionDocumentosInscripcion from './components/Configuracion/ConfiguracionDocumentosInscripcion';
 import TiposActividadAireLibre from './components/Configuracion/TiposActividadAireLibre';
 import PuntosEncuentroAireLibre from './components/Configuracion/PuntosEncuentroAireLibre';
-import TiposCostoAireLibre from './components/Configuracion/TiposCostoAireLibre';
-import CategoriasCompraAireLibre from './components/Configuracion/CategoriasCompraAireLibre';
+import RubrosAireLibre from './components/Configuracion/RubrosAireLibre';
+import CategoriasItemAireLibre from './components/Configuracion/CategoriasItemAireLibre';
 import Aprobadores from './components/Aprobadores/Aprobadores';
 import TextosAnexo4 from './components/Configuracion/TextosAnexo4';
 import ConceptosFinanzas from './components/Configuracion/ConceptosFinanzas';
@@ -138,10 +138,11 @@ function AppContent() {
         return <TiposActividadAireLibre />;
       case 'config-puntos-encuentro-aire-libre':
         return <PuntosEncuentroAireLibre />;
-      case 'config-tipos-costo-aire-libre':
-        return <TiposCostoAireLibre />;
-      case 'config-categorias-compra-aire-libre':
-        return <CategoriasCompraAireLibre />;
+      case 'config-rubros-aire-libre':
+      case 'config-tipos-costo-aire-libre': // enlace anterior (marcadores guardados)
+        return <RubrosAireLibre />;
+      case 'config-categorias-item-aire-libre':
+        return <CategoriasItemAireLibre />;
       case 'aprobadores':
         return <Aprobadores />;
       case 'config-textos-anexo4':

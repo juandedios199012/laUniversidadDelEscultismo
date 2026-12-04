@@ -37,10 +37,6 @@ import {
   PieChart,
   Receipt,
   Loader2,
-  ShoppingBag,
-  Utensils,
-  Package,
-  Truck,
   FileText,
 } from 'lucide-react';
 import {
@@ -80,20 +76,6 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
   }, [cargarDashboard]);
 
   const formatMonto = (monto: number) => `S/ ${monto.toFixed(2)}`;
-
-  const getCategoryIcon = (categoria: string) => {
-    switch (categoria.toUpperCase()) {
-      case 'MENU':
-      case 'ALIMENTACION':
-        return <Utensils className="h-5 w-5 text-orange-500" />;
-      case 'MATERIALES':
-        return <Package className="h-5 w-5 text-blue-500" />;
-      case 'LOGISTICA':
-        return <Truck className="h-5 w-5 text-purple-500" />;
-      default:
-        return <ShoppingBag className="h-5 w-5 text-gray-500" />;
-    }
-  };
 
   if (loading) {
     return (
@@ -236,9 +218,9 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
                     <AccordionTrigger className="hover:no-underline">
                       <div className="flex items-center justify-between w-full pr-4">
                         <div className="flex items-center gap-3">
-                          {getCategoryIcon(categoria.categoria)}
+                          <span className="text-xl" aria-hidden="true">{categoria.icono || '📋'}</span>
                           <div className="text-left">
-                            <p className="font-medium">{categoria.categoria}</p>
+                            <p className="font-medium">{categoria.nombre || categoria.categoria}</p>
                             <p className="text-xs text-muted-foreground">
                               {catItems} {catItems === 1 ? 'item' : 'items'}
                             </p>

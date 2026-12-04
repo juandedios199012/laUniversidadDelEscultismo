@@ -60,7 +60,6 @@ import {
   TipoActividadExterior,
   TipoActividadAireLibre,
   PuntoEncuentroAireLibre,
-  TipoCostoAireLibre,
   EstadoActividadExterior,
   ESTADOS_ACTIVIDAD_EXTERIOR,
   CATALOGO_ODS,
@@ -68,6 +67,7 @@ import {
   RolStaff,
   getEmojiTipoActividad,
 } from '@/services/actividadesExteriorService';
+import { RubrosService, type Rubro } from '@/services/rubrosService';
 import { ComboboxPuntoEncuentro } from '../components/ComboboxPuntoEncuentro';
 
 // Schema de validación - el tipo viene del catálogo dinámico (ya no es una lista fija)
@@ -233,9 +233,17 @@ const NuevaActividadDialog: React.FC<NuevaActividadDialogProps> = ({
   const [puntosEncuentroDisponibles, setPuntosEncuentroDisponibles] = useState<PuntoEncuentroAireLibre[]>([]);
   const [cargandoPuntosEncuentro, setCargandoPuntosEncuentro] = useState(false);
 
-  const [tiposCostoDisponibles, setTiposCostoDisponibles] = useState<TipoCostoAireLibre[]>([]);
-  const [cargandoTiposCosto, setCargandoTiposCosto] = useState(false);
+  // Costo por participante por RUBRO (catálogo único, migración 197)
+  const [rubros, setRubros] = useState<Rubro[]>([]);
+  const [cargandoRubros, setCargandoRubros] = useState(false);
   const [costosPorTipo, setCostosPorTipo] = useState<Record<string, number>>({});
+  // Rubros que la actividad ya usaba: se muestran aunque estén inactivos
+  // (antes se ocultaban y al guardar se BORRABAN sus montos sin avisar)
+  const [rubrosUsados, setRubrosUsados] = useState<Set<string>>(new Set());
+  const rubrosVisibles = React.useMemo(
+    () => rubros.filter((r) => r.activo || rubrosUsados.has(r.id)),
+    [rubros, rubrosUsados],
+  );
 
   // Imagen de ubicación: se difiere igual que costosPorTipo (no hay actividadId
   // en modo creación hasta el submit final), se sube recién en guardarActividad.
@@ -286,18 +294,19 @@ const NuevaActividadDialog: React.FC<NuevaActividadDialogProps> = ({
     };
   }, [open]);
 
-  // Cargar catálogo de tipos de costo cada vez que se abre el diálogo
+  // Cargar el catálogo de rubros cada vez que se abre el diálogo (todos:
+  // los inactivos se muestran solo si la actividad ya los usa)
   React.useEffect(() => {
     if (!open) return;
     let activo = true;
-    setCargandoTiposCosto(true);
-    ActividadesExteriorService.listarTiposCostoAireLibre(true)
-      .then((tipos) => {
-        if (activo) setTiposCostoDisponibles(tipos);
+    setCargandoRubros(true);
+    RubrosService.listar(false)
+      .then((lista) => {
+        if (activo) setRubros(lista);
       })
-      .catch((err) => console.error('Error cargando tipos de costo:', err))
+      .catch((err) => console.error('Error cargando rubros:', err))
       .finally(() => {
-        if (activo) setCargandoTiposCosto(false);
+        if (activo) setCargandoRubros(false);
       });
     return () => {
       activo = false;
@@ -307,7 +316,10 @@ const NuevaActividadDialog: React.FC<NuevaActividadDialogProps> = ({
   // Precargar el detalle de costos en modo edición
   React.useEffect(() => {
     if (!open || !actividadEditar) {
-      if (open && !actividadEditar) setCostosPorTipo({});
+      if (open && !actividadEditar) {
+        setCostosPorTipo({});
+        setRubrosUsados(new Set());
+      }
       return;
     }
     let activo = true;
@@ -315,8 +327,9 @@ const NuevaActividadDialog: React.FC<NuevaActividadDialogProps> = ({
       .then((costos) => {
         if (!activo) return;
         const mapa: Record<string, number> = {};
-        costos.forEach((c) => { mapa[c.tipo_costo_id] = c.monto; });
+        costos.forEach((c) => { mapa[c.rubro_id] = c.monto; });
         setCostosPorTipo(mapa);
+        setRubrosUsados(new Set(costos.map((c) => c.rubro_id)));
       })
       .catch((err) => console.error('Error cargando costos de la actividad:', err));
     return () => {
@@ -608,12 +621,11 @@ const NuevaActividadDialog: React.FC<NuevaActividadDialogProps> = ({
         riesgo_protocolo: data.riesgo_protocolo,
       };
 
-      const costosArray = tiposCostoDisponibles
-        .map((tipo) => ({
-          tipo_costo_id: tipo.id,
-          monto: Number(costosPorTipo[tipo.id] ?? 0),
-        }))
-        .filter((item) => !!item.tipo_costo_id);
+      // Incluye los rubros inactivos que la actividad ya usaba: no se pierde ningún monto
+      const costosArray = rubrosVisibles.map((rubro) => ({
+        rubro_id: rubro.id,
+        monto: Number(costosPorTipo[rubro.id] ?? 0),
+      }));
 
       // Agrega el staff elegido en el paso "Responsables". api_agregar_staff
       // valida UNIQUE(actividad_id, persona_id): si la persona ya estaba en
@@ -1317,21 +1329,26 @@ const NuevaActividadDialog: React.FC<NuevaActividadDialogProps> = ({
               <div className="space-y-4">
                 <div className="space-y-3">
                   <FormLabel>Distribución de Costos *</FormLabel>
-                  {cargandoTiposCosto ? (
-                    <p className="text-sm text-muted-foreground py-2">Cargando tipos de costo...</p>
-                  ) : tiposCostoDisponibles.length === 0 ? (
+                  {cargandoRubros ? (
+                    <p className="text-sm text-muted-foreground py-2" role="status">Cargando rubros...</p>
+                  ) : rubrosVisibles.length === 0 ? (
                     <p className="text-sm text-muted-foreground py-2">
-                      No hay tipos de costo registrados. Agrégalos en Configuración &gt; Tipos de Costo.
+                      No hay rubros registrados. Agrégalos en Configuración &gt; Rubros.
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {tiposCostoDisponibles.map((tipo) => (
+                      {rubrosVisibles.map((tipo) => (
                         <div key={tipo.id} className="flex items-center gap-3">
-                          <span className="flex-1 text-sm text-gray-700">{tipo.descripcion}</span>
+                          <label htmlFor={`costo-${tipo.id}`} className="flex-1 text-sm text-gray-700">
+                            {tipo.icono ? `${tipo.icono} ` : ''}{tipo.descripcion}
+                            {!tipo.activo && <span className="ml-1 text-xs text-amber-600">(inactivo)</span>}
+                          </label>
                           <div className="relative w-32">
                             <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-sm text-muted-foreground font-medium">S/</span>
                             <Input
+                              id={`costo-${tipo.id}`}
                               type="number"
+                              min={0}
                               step="0.01"
                               placeholder="0.00"
                               className="pl-10"

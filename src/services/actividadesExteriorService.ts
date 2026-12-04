@@ -3,6 +3,7 @@
  * Maneja campamentos, caminatas, excursiones con programas completos
  */
 
+import type { Modalidad } from '@/utils/modalidadesObtencion';
 import { supabase } from '@/lib/supabase';
 
 // ============= TIPOS =============
@@ -27,26 +28,12 @@ export interface PuntoEncuentroAireLibre {
   total_uso?: number;
 }
 
-export interface TipoCostoAireLibre {
-  id: string;
-  descripcion: string;
-  activo: boolean;
-  total_uso?: number;
-}
-
-export const TIPOS_COSTO_AIRE_LIBRE_DEFAULT: TipoCostoAireLibre[] = [
-  { id: 'fallback-transporte', descripcion: 'Transporte', activo: true },
-  { id: 'fallback-hospedaje', descripcion: 'Hospedaje', activo: true },
-  { id: 'fallback-alimentacion', descripcion: 'Alimentación', activo: true },
-  { id: 'fallback-salud-seguridad', descripcion: 'Salud y Seguridad', activo: true },
-  { id: 'fallback-programa', descripcion: 'Programa', activo: true },
-  { id: 'fallback-imprevistos', descripcion: 'Imprevistos', activo: true },
-  { id: 'fallback-fondo-emergencia', descripcion: 'Fondo para uso en caso de emergencia', activo: true },
-];
-
+/** Monto por participante de un rubro (catálogo en rubrosService.ts). */
 export interface CostoActividad {
-  tipo_costo_id: string;
+  rubro_id: string;
   descripcion?: string;
+  icono?: string | null;
+  activo?: boolean;
   monto: number;
 }
 
@@ -604,7 +591,11 @@ export interface DashboardPresupuesto {
 }
 
 export interface DashboardPresupuestoCategoria {
+  /** Código del rubro (p. ej. TRANSPORTE). */
   categoria: string;
+  /** Nombre e ícono del rubro (migración 197). */
+  nombre?: string;
+  icono?: string | null;
   total_items?: number;
   items_count?: number;
   items_comprados?: number;
@@ -619,7 +610,10 @@ export interface DashboardPresupuestoCategoria {
 export interface DetallePresupuestoItem {
   item_id: string;
   tipo_item: 'ingrediente' | 'material' | 'logistica';
+  /** Código del rubro del ítem (migración 197). */
   categoria: string;
+  rubro_nombre?: string;
+  rubro_icono?: string | null;
   origen?: string;
   concepto: string;
   unidad?: string;
@@ -640,8 +634,10 @@ export interface DetallePresupuestoItem {
 // ============= INTERFACES MATERIALES BLOQUE =============
 
 export type EstadoMaterial = 'PENDIENTE' | 'EN_INVENTARIO' | 'COTIZADO' | 'COMPRADO' | 'ASIGNADO';
-export type FuenteMaterial = 'COMPRA' | 'INVENTARIO' | 'PRESTAMO' | 'DONACION';
-export type CategoriaMaterial = 'MATERIAL' | 'HERRAMIENTA' | 'PAPELERIA' | 'DECORACION' | 'PREMIO' | 'TECNICO' | 'SCOUTICO' | 'DEPORTIVO';
+/** Modalidad de un material (sin Alquiler). Definición única en utils/modalidadesObtencion.ts */
+export type FuenteMaterial = Exclude<Modalidad, 'ALQUILER'>;
+/** Código de una categoría del catálogo (Configuración > Categorías de Ítems). */
+export type CategoriaMaterial = string;
 
 export interface MaterialBloque {
   id: string;
@@ -684,9 +680,12 @@ export interface NuevoMaterialBloque {
 // ============= INTERFACES LOGÍSTICA =============
 
 export type EstadoLogistica = 'PENDIENTE' | 'CONFIRMADO' | 'EN_LUGAR' | 'DEVUELTO' | 'NO_DISPONIBLE';
-export type TipoCostoLogistica = 'COMPRA' | 'ALQUILER' | 'PRESTAMO' | 'PROPIO';
-export type FuenteLogistica = 'COMPRA' | 'ALQUILER' | 'INVENTARIO' | 'PRESTAMO_PADRES' | 'PRESTAMO_INST';
-export type CategoriaLogistica = 'EQUIPAMIENTO' | 'CARPAS' | 'COCINA' | 'MESAS' | 'TRANSPORTE' | 'SEGURIDAD' | 'COMUNICACION' | 'ILUMINACION' | 'LIMPIEZA' | 'HERRAMIENTAS' | 'OTRO';
+/** Modalidad de un ítem de logística. Definición única en utils/modalidadesObtencion.ts */
+export type TipoCostoLogistica = Modalidad;
+/** OBSOLETA (198): columna sin uso, la reemplaza tipo_costo. */
+export type FuenteLogistica = string;
+/** Código de una categoría del catálogo (Configuración > Categorías de Ítems). */
+export type CategoriaLogistica = string;
 
 export interface ItemLogistica {
   id: string;
@@ -920,7 +919,7 @@ export const CATALOGO_ODS: { numero: number; nombre: string }[] = [
   { numero: 17, nombre: 'Alianzas para Lograr los Objetivos' },
 ];
 
-// Categorías de compra: catálogo configurable en BD (ver categoriasCompraService.ts, migración 197)
+// Rubros y categorías de ítems: catálogo configurable en BD (ver rubrosService.ts, migración 197)
 
 export const TIPOS_COMIDA_ACTIVIDAD = [
   { value: 'DESAYUNO', label: 'Desayuno', emoji: '🍳' },
@@ -999,51 +998,12 @@ export const ESTADOS_COMPRA_INGREDIENTE = [
   { value: 'RECIBIDO', label: 'Recibido', color: 'emerald', emoji: '📦' },
 ];
 
-export const CATEGORIAS_MATERIAL = [
-  { value: 'MATERIAL', label: 'Material General', emoji: '📦' },
-  { value: 'HERRAMIENTA', label: 'Herramientas', emoji: '🔧' },
-  { value: 'PAPELERIA', label: 'Papelería', emoji: '📝' },
-  { value: 'DECORACION', label: 'Decoración', emoji: '🎨' },
-  { value: 'PREMIO', label: 'Premios', emoji: '🏆' },
-  { value: 'TECNICO', label: 'Equipo Técnico', emoji: '⚙️' },
-  { value: 'SCOUTICO', label: 'Material Scout', emoji: '🧭' },
-  { value: 'DEPORTIVO', label: 'Material Deportivo', emoji: '⚽' },
-];
-
 export const ESTADOS_MATERIAL = [
   { value: 'PENDIENTE', label: 'Pendiente', color: 'yellow' },
   { value: 'EN_INVENTARIO', label: 'En Inventario', color: 'blue' },
   { value: 'COTIZADO', label: 'Cotizado', color: 'purple' },
   { value: 'COMPRADO', label: 'Comprado', color: 'green' },
   { value: 'ASIGNADO', label: 'Asignado', color: 'emerald' },
-];
-
-export const FUENTES_MATERIAL = [
-  { value: 'COMPRA', label: 'Compra', emoji: '🛒' },
-  { value: 'INVENTARIO', label: 'Inventario', emoji: '📦' },
-  { value: 'PRESTAMO', label: 'Préstamo', emoji: '🤝' },
-  { value: 'DONACION', label: 'Donación', emoji: '🎁' },
-];
-
-export const CATEGORIAS_LOGISTICA = [
-  { value: 'EQUIPAMIENTO', label: 'Equipamiento General', emoji: '📦', color: 'blue' },
-  { value: 'CARPAS', label: 'Carpas y Refugio', emoji: '⛺', color: 'green' },
-  { value: 'COCINA', label: 'Equipos de Cocina', emoji: '👨‍🍳', color: 'orange' },
-  { value: 'MESAS', label: 'Mesas y Mobiliario', emoji: '🪑', color: 'purple' },
-  { value: 'TRANSPORTE', label: 'Transporte', emoji: '🚌', color: 'slate' },
-  { value: 'SEGURIDAD', label: 'Seguridad y Primeros Auxilios', emoji: '🛡️', color: 'red' },
-  { value: 'COMUNICACION', label: 'Comunicación', emoji: '📻', color: 'cyan' },
-  { value: 'ILUMINACION', label: 'Iluminación', emoji: '💡', color: 'yellow' },
-  { value: 'LIMPIEZA', label: 'Limpieza e Higiene', emoji: '🧹', color: 'emerald' },
-  { value: 'HERRAMIENTAS', label: 'Herramientas', emoji: '🔧', color: 'zinc' },
-  { value: 'OTRO', label: 'Otros', emoji: '📋', color: 'gray' },
-];
-
-export const TIPOS_COSTO_LOGISTICA = [
-  { value: 'COMPRA', label: 'Compra' },
-  { value: 'ALQUILER', label: 'Alquiler' },
-  { value: 'PRESTAMO', label: 'Préstamo (sin costo)' },
-  { value: 'PROPIO', label: 'Propio (inventario)' },
 ];
 
 export const ESTADOS_LOGISTICA = [
@@ -1136,83 +1096,20 @@ export class ActividadesExteriorService {
   }
 
   /**
-   * Catálogo de Tipos de Costo (Aire Libre)
-   */
-  static async listarTiposCostoAireLibre(soloActivos = false): Promise<TipoCostoAireLibre[]> {
-    const { data, error } = await supabase.rpc('api_listar_tipos_costo_aire_libre', {
-      p_solo_activos: soloActivos,
-    });
-
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al listar tipos de costo');
-
-    let tipos: TipoCostoAireLibre[] = Array.isArray(data.tipos) && data.tipos.length > 0 ? data.tipos : [];
-
-    if (tipos.length === 0) {
-      for (const tipo of TIPOS_COSTO_AIRE_LIBRE_DEFAULT) {
-        try {
-          await supabase.rpc('api_upsert_tipo_costo_aire_libre', {
-            p_id: null,
-            p_descripcion: tipo.descripcion,
-            p_activo: true,
-          });
-        } catch (seedError) {
-          console.warn('No se pudo seedear tipo de costo:', tipo.descripcion, seedError);
-        }
-      }
-
-      const { data: refreshedData, error: refreshedError } = await supabase.rpc('api_listar_tipos_costo_aire_libre', {
-        p_solo_activos: soloActivos,
-      });
-
-      if (refreshedError) throw refreshedError;
-      tipos = Array.isArray(refreshedData?.tipos) && refreshedData.tipos.length > 0 ? refreshedData.tipos : TIPOS_COSTO_AIRE_LIBRE_DEFAULT;
-    }
-
-    if (soloActivos) {
-      return tipos.filter((tipo) => tipo.activo !== false);
-    }
-
-    return tipos;
-  }
-
-  static async upsertTipoCostoAireLibre(tipo: {
-    id?: string | null;
-    descripcion: string;
-    activo: boolean;
-  }): Promise<{ success: boolean; id?: string; error?: string }> {
-    const { data, error } = await supabase.rpc('api_upsert_tipo_costo_aire_libre', {
-      p_id: tipo.id || null,
-      p_descripcion: tipo.descripcion,
-      p_activo: tipo.activo,
-    });
-
-    if (error) throw error;
-    return data;
-  }
-
-  static async eliminarTipoCostoAireLibre(id: string): Promise<{ success: boolean; message?: string; error?: string }> {
-    const { data, error } = await supabase.rpc('api_eliminar_tipo_costo_aire_libre', {
-      p_id: id,
-    });
-
-    if (error) throw error;
-    return data;
-  }
-
-  /**
    * Guarda (reemplaza) el detalle de costos de una actividad y recalcula
    * costo_por_participante como la suma de los ítems.
    */
   static async guardarCostosActividad(
     actividadId: string,
-    costos: { tipo_costo_id: string; monto: number }[]
+    costos: { rubro_id: string; monto: number }[]
   ): Promise<{ costo_por_participante: number }> {
     const costosSanitizados = (costos || [])
-      .filter((item) => !!item?.tipo_costo_id)
+      .filter((item) => !!item?.rubro_id)
       .map((item) => ({
-        tipo_costo_id: item.tipo_costo_id,
-        monto: Number.isFinite(item.monto) ? Number(item.monto) : 0,
+        rubro_id: item.rubro_id,
+        // OBSOLETO: lo lee la BD anterior a 197; quitar en la fase de limpieza
+        tipo_costo_id: item.rubro_id,
+        monto: Number.isFinite(item.monto) ? Math.max(Number(item.monto), 0) : 0,
       }));
 
     const { data, error } = await supabase.rpc('api_guardar_costos_actividad', {
@@ -1237,7 +1134,11 @@ export class ActividadesExteriorService {
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || 'Error al obtener los costos de la actividad');
 
-    return data.data || [];
+    // rubro_id (197); tipo_costo_id si la BD aún no se migró
+    return (data.data || []).map((c: CostoActividad & { tipo_costo_id?: string }) => ({
+      ...c,
+      rubro_id: c.rubro_id ?? c.tipo_costo_id ?? '',
+    }));
   }
 
   /**

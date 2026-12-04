@@ -41,11 +41,7 @@ import {
   ItemPresupuestoActividad,
   TIPOS_COMPROBANTE,
 } from '@/services/actividadesExteriorService';
-import {
-  CategoriasCompraService,
-  etiquetaCategoriaCompra,
-  type CategoriaCompra,
-} from '@/services/categoriasCompraService';
+import { RubrosService, etiquetaCatalogo, type Rubro } from '@/services/rubrosService';
 import { toast } from 'sonner';
 
 interface RegistrarCompraDialogProps {
@@ -81,8 +77,8 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
   const [concepto, setConcepto] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [categoria, setCategoria] = useState('');
-  // Catálogo configurable (Configuración > Categorías de Compra)
-  const [categorias, setCategorias] = useState<CategoriaCompra[]>([]);
+  // Rubro de la compra: catálogo único (Configuración > Rubros). Se guarda su código.
+  const [categorias, setCategorias] = useState<Rubro[]>([]);
   const [errorCategorias, setErrorCategorias] = useState(false);
   const [cantidad, setCantidad] = useState('1');
   const [precioUnitario, setPrecioUnitario] = useState('');
@@ -110,7 +106,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    CategoriasCompraService.listar(true)
+    RubrosService.listar(true)
       .then((data) => {
         setCategorias(data);
         setErrorCategorias(false);
@@ -428,10 +424,10 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
               {/* Categoría y Proveedor */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="categoria">Categoría</Label>
+                  <Label htmlFor="categoria">Rubro</Label>
                   <Select value={categoria} onValueChange={setCategoria}>
                     <SelectTrigger id="categoria" aria-describedby={errorCategorias ? 'categoria-error' : undefined}>
-                      <SelectValue placeholder={categorias.length ? 'Seleccionar' : 'Sin categorías configuradas'} />
+                      <SelectValue placeholder={categorias.length ? 'Seleccionar' : 'Sin rubros configurados'} />
                     </SelectTrigger>
                     <SelectContent>
                       {categorias.map((c) => (
@@ -446,7 +442,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
                   </Select>
                   {errorCategorias && (
                     <p id="categoria-error" role="alert" className="text-xs text-red-600">
-                      No se pudieron cargar las categorías. Puedes guardar la compra sin categoría.
+                      No se pudieron cargar los rubros. Puedes guardar la compra sin rubro.
                     </p>
                   )}
                 </div>
@@ -686,8 +682,8 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
                   
                   {categoria && (
                     <>
-                      <div className="text-muted-foreground">Categoría:</div>
-                      <div>{etiquetaCategoriaCompra(categorias, categoria, true)}</div>
+                      <div className="text-muted-foreground">Rubro:</div>
+                      <div>{etiquetaCatalogo(categorias, categoria, true)}</div>
                     </>
                   )}
                   

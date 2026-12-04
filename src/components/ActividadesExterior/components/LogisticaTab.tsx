@@ -13,12 +13,6 @@ import {
   Trash2,
   Edit,
   Package,
-  Truck,
-  Tent,
-  ChefHat,
-  Shield,
-  Lightbulb,
-  Radio,
   Loader2,
   AlertTriangle,
   Receipt,
@@ -76,10 +70,17 @@ import {
   ActividadesExteriorService,
   ItemLogistica,
   UNIDADES_MEDIDA,
-  CATEGORIAS_LOGISTICA,
-  TIPOS_COSTO_LOGISTICA,
   ESTADOS_LOGISTICA,
 } from '@/services/actividadesExteriorService';
+import { CategoriasItemService, opcionesConActual, type CategoriaItem } from '@/services/rubrosService';
+import {
+  cobraPorDia,
+  costoItem,
+  definicionModalidad,
+  modalidadesPara,
+  normalizarModalidad,
+  requierePrecio,
+} from '@/utils/modalidadesObtencion';
 import RegistrarCompraItemDialog from '../dialogs/RegistrarCompraItemDialog';
 
 // Schema de validación
@@ -92,7 +93,6 @@ const logisticaSchema = z.object({
   tipo_costo: z.string(),
   dias_alquiler: z.number().min(1),
   descripcion: z.string().optional(),
-  fuente: z.string(),
   proveedor_nombre: z.string().optional(),
   proveedor_contacto: z.string().optional(),
   fecha_necesaria: z.string().optional(),
@@ -121,6 +121,15 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
   const [itemEditar, setItemEditar] = useState<ItemLogistica | null>(null);
   const [itemParaCompra, setItemParaCompra] = useState<ItemLogistica | null>(null);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+  // Categorías configurables (Configuración > Categorías de Ítems > Logística)
+  const [categorias, setCategorias] = useState<CategoriaItem[]>([]);
+
+  useEffect(() => {
+    CategoriasItemService.listar('LOGISTICA')
+      .then(setCategorias)
+      .catch(() => toast.error('No se pudieron cargar las categorías de logística'));
+  }, []);
+  const infoCategoria = (codigo: string) => categorias.find((c) => c.codigo === codigo);
 
   // Form
   const form = useForm<LogisticaFormData>({
@@ -134,7 +143,6 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
       tipo_costo: 'COMPRA',
       dias_alquiler: 1,
       descripcion: '',
-      fuente: 'COMPRA',
       proveedor_nombre: '',
       proveedor_contacto: '',
       fecha_necesaria: '',
@@ -179,10 +187,9 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
       unidad: item.unidad,
       cantidad: item.cantidad,
       precio_unitario: item.precio_unitario,
-      tipo_costo: item.tipo_costo,
+      tipo_costo: normalizarModalidad(item.tipo_costo),
       dias_alquiler: item.dias_alquiler || 1,
       descripcion: item.descripcion || '',
-      fuente: item.fuente || 'COMPRA',
       proveedor_nombre: item.proveedor_nombre || '',
       proveedor_contacto: item.proveedor_contacto || '',
       fecha_necesaria: item.fecha_necesaria || '',
@@ -203,11 +210,11 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
         categoria: data.categoria as any,
         unidad: data.unidad,
         cantidad: data.cantidad,
-        precio_unitario: data.precio_unitario,
-        tipo_costo: data.tipo_costo as any,
-        dias_alquiler: data.dias_alquiler,
+        // Préstamo / Inventario / Donación no cuestan: no se guarda un precio oculto
+        precio_unitario: requierePrecio(data.tipo_costo) ? data.precio_unitario : 0,
+        tipo_costo: normalizarModalidad(data.tipo_costo),
+        dias_alquiler: cobraPorDia(data.tipo_costo) ? data.dias_alquiler : 1,
         descripcion: data.descripcion,
-        fuente: data.fuente as any,
         proveedor_nombre: data.proveedor_nombre,
         proveedor_contacto: data.proveedor_contacto,
         fecha_necesaria: data.fecha_necesaria || undefined,
@@ -299,19 +306,6 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
 
   const formatMonto = (monto: number) => `S/ ${monto.toFixed(2)}`;
 
-  // Obtener icono de categoría
-  const getCategoriaIcon = (categoria: string) => {
-    switch (categoria) {
-      case 'CARPAS': return <Tent className="h-4 w-4" />;
-      case 'COCINA': return <ChefHat className="h-4 w-4" />;
-      case 'TRANSPORTE': return <Truck className="h-4 w-4" />;
-      case 'SEGURIDAD': return <Shield className="h-4 w-4" />;
-      case 'COMUNICACION': return <Radio className="h-4 w-4" />;
-      case 'ILUMINACION': return <Lightbulb className="h-4 w-4" />;
-      default: return <Package className="h-4 w-4" />;
-    }
-  };
-
   if (loading) {
     return (
       <Card>
@@ -389,7 +383,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
         ) : (
           <div className="space-y-4">
             {Object.entries(itemsPorCategoria).map(([categoria, itemsCat]) => {
-              const categoriaInfo = CATEGORIAS_LOGISTICA.find(c => c.value === categoria);
+              const categoriaInfo = infoCategoria(categoria);
               const totalCategoria = itemsCat.reduce((sum, i) => sum + estimadoItem(i), 0);
               const gastadoCategoria = itemsCat.reduce((sum, i) => sum + gastadoItem(i), 0);
               const pagadosCat = itemsCat.filter(i => ESTADOS_PAGADOS.includes(i.estado));
@@ -405,10 +399,13 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                     <CollapsibleTrigger asChild>
                       <div className="flex items-center justify-between p-4 bg-muted/30 cursor-pointer hover:bg-muted/50 transition-colors">
                         <div className="flex items-center gap-3">
-                          {getCategoriaIcon(categoria)}
+                          <span className="text-lg" aria-hidden="true">{categoriaInfo?.icono || '📦'}</span>
                           <div>
                             <h4 className="font-medium">
-                              {categoriaInfo?.emoji} {categoriaInfo?.label || categoria}
+                              {categoriaInfo?.descripcion || categoria}
+                              {categoriaInfo?.rubro_nombre && (
+                                <span className="ml-2 text-xs font-normal text-muted-foreground">· {categoriaInfo.rubro_nombre}</span>
+                              )}
                             </h4>
                             <p className="text-sm text-muted-foreground">
                               {itemsCat.length} items • {formatMonto(totalCategoria)}
@@ -466,8 +463,8 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                               </TableCell>
                               <TableCell className="text-center">
                                 <Badge variant="outline" className="text-xs">
-                                  {TIPOS_COSTO_LOGISTICA.find(t => t.value === item.tipo_costo)?.label}
-                                  {item.tipo_costo === 'ALQUILER' && item.dias_alquiler > 1 && (
+                                  {definicionModalidad(item.tipo_costo).etiqueta}
+                                  {cobraPorDia(item.tipo_costo) && item.dias_alquiler > 1 && (
                                     <span className="ml-1">({item.dias_alquiler}d)</span>
                                   )}
                                 </Badge>
@@ -638,9 +635,9 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {CATEGORIAS_LOGISTICA.map((c) => (
-                          <SelectItem key={c.value} value={c.value}>
-                            {c.emoji} {c.label}
+                        {opcionesConActual(categorias, (c) => c.codigo === field.value).map((c) => (
+                          <SelectItem key={c.id} value={c.codigo}>
+                            {c.icono ? `${c.icono} ` : ''}{c.descripcion}{c.activo ? '' : ' (inactiva)'}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -650,14 +647,14 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                 )}
               />
 
-              {/* Tipo de costo y días alquiler */}
+              {/* Modalidad (¿cómo se consigue?) y días de alquiler */}
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
                   name="tipo_costo"
                   render={({ field }) => (
                     <FormItem>
-                      <Label>Tipo de Costo</Label>
+                      <Label>¿Cómo se consigue?</Label>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
@@ -665,9 +662,9 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {TIPOS_COSTO_LOGISTICA.map((t) => (
-                            <SelectItem key={t.value} value={t.value}>
-                              {t.label}
+                          {modalidadesPara('LOGISTICA').map((m) => (
+                            <SelectItem key={m.valor} value={m.valor}>
+                              {m.emoji} {m.etiqueta}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -677,7 +674,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                   )}
                 />
 
-                {form.watch('tipo_costo') === 'ALQUILER' && (
+                {cobraPorDia(form.watch('tipo_costo')) && (
                   <FormField
                     control={form.control}
                     name="dias_alquiler"
@@ -747,14 +744,14 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
               </div>
 
               {/* Precio */}
-              {(form.watch('tipo_costo') === 'COMPRA' || form.watch('tipo_costo') === 'ALQUILER') && (
+              {requierePrecio(form.watch('tipo_costo')) && (
                 <FormField
                   control={form.control}
                   name="precio_unitario"
                   render={({ field }) => (
                     <FormItem>
                       <Label>
-                        {form.watch('tipo_costo') === 'ALQUILER' ? 'Precio por día (S/)' : 'Precio Unitario (S/)'}
+                        {cobraPorDia(form.watch('tipo_costo')) ? 'Precio por día (S/)' : 'Precio Unitario (S/)'}
                       </Label>
                       <FormControl>
                         <div className="relative">
@@ -777,15 +774,16 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
               )}
 
               {/* Subtotal calculado */}
-              {(form.watch('tipo_costo') === 'COMPRA' || form.watch('tipo_costo') === 'ALQUILER') && (
-                <div className="bg-muted/50 rounded-lg p-3 flex items-center justify-between">
+              {requierePrecio(form.watch('tipo_costo')) && (
+                <div className="bg-muted/50 rounded-lg p-3 flex items-center justify-between" aria-live="polite">
                   <span className="text-sm text-muted-foreground">Total:</span>
                   <span className="font-bold text-lg">
-                    {formatMonto(
-                      (form.watch('cantidad') || 0) * 
-                      (form.watch('precio_unitario') || 0) * 
-                      (form.watch('tipo_costo') === 'ALQUILER' ? (form.watch('dias_alquiler') || 1) : 1)
-                    )}
+                    {formatMonto(costoItem(
+                      form.watch('tipo_costo'),
+                      form.watch('cantidad'),
+                      form.watch('precio_unitario'),
+                      form.watch('dias_alquiler'),
+                    ))}
                   </span>
                 </div>
               )}

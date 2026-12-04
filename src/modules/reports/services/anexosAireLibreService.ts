@@ -15,11 +15,7 @@ import {
   DetallePresupuestoItem,
   ESTADOS_ACTIVIDAD_EXTERIOR,
 } from '@/services/actividadesExteriorService';
-import {
-  CategoriasCompraService,
-  etiquetaCategoriaCompra,
-  type CategoriaCompra,
-} from '@/services/categoriasCompraService';
+import { RubrosService, etiquetaCatalogo, type Rubro } from '@/services/rubrosService';
 import { DirigenteService } from '@/services/dirigenteService';
 import { ParticipantesExternosService, totalesPagosExternos } from '@/services/participantesExternosService';
 import { Aprobador } from '@/services/aprobadoresService';
@@ -258,30 +254,15 @@ export async function generarAnexo4(actividadId: string): Promise<ReportGenerati
   }
 }
 
-/**
- * Misma normalización que api_obtener_dashboard_presupuesto: une ítems
- * planificados y compras directas bajo una sola categoría.
- */
-function normalizarCategoria(categoria?: string | null): string {
-  const valor = (categoria || '').trim().toUpperCase() || 'OTROS';
-  if (valor === 'MENU') return 'ALIMENTACION';
-  if (valor === 'TRANSPORTE' || valor === 'ALQUILER') return 'LOGISTICA';
-  return valor;
-}
+/** Clave de agrupación: el código del rubro (migración 197). Sin rubro → Otros. */
+const claveRubro = (codigo?: string | null): string => (codigo || '').trim().toUpperCase() || 'OTROS';
 
-/** Nombre visible de una categoría según el catálogo configurable (migración 197). */
-function etiquetaCategoria(categoria: string, catalogo: readonly CategoriaCompra[]): string {
-  if (categoria === 'LOGISTICA') return 'Logística'; // agrupación del dashboard, no del catálogo
-  return etiquetaCategoriaCompra(catalogo, categoria);
-}
+/** Nombre visible de un rubro según el catálogo (incluye inactivos: datos antiguos). */
+const etiquetaRubro = (codigo: string, rubros: readonly Rubro[]): string => etiquetaCatalogo(rubros, codigo);
 
-function aItemReporte(
-  item: DetallePresupuestoItem,
-  usarReal: boolean,
-  catalogo: readonly CategoriaCompra[],
-): ReporteFinancieroItem {
+function aItemReporte(item: DetallePresupuestoItem, usarReal: boolean, rubros: readonly Rubro[]): ReporteFinancieroItem {
   return {
-    categoria: etiquetaCategoria(normalizarCategoria(item.categoria), catalogo),
+    categoria: item.rubro_nombre || etiquetaRubro(claveRubro(item.categoria), rubros),
     origen: item.origen,
     concepto: item.concepto,
     cantidad: Number(usarReal ? item.cantidad_real : item.cantidad_estimada) || 0,
@@ -304,9 +285,9 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
       // Pagos de patrullas externas: misma actividad, mismos totales (DRY).
       // Sin .catch: si fallan, el reporte avisa en vez de salir con cifras incompletas.
       ParticipantesExternosService.listarPagos(actividadId),
-      // Incluye las inactivas: compras antiguas siguen mostrando su nombre.
+      // Incluye los inactivos: registros antiguos siguen mostrando su nombre.
       // Si falla, el reporte sale igual mostrando los códigos.
-      CategoriasCompraService.listar(false).catch(() => [] as CategoriaCompra[]),
+      RubrosService.listar(false).catch(() => [] as Rubro[]),
     ]);
     const totalesExternos = totalesPagosExternos(pagosExternos);
     const { inicio, fin } = rangoFechas(actividad);
@@ -319,8 +300,8 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
     // Egresos por categoría: estimado de ítems planificados, real de comprados + compras directas
     const porCategoria = new Map<string, ReporteFinancieroCategoria>();
     const acumular = (categoria: string | undefined, estimado: number, real: number) => {
-      const clave = normalizarCategoria(categoria);
-      const actual = porCategoria.get(clave) || { categoria: etiquetaCategoria(clave, catalogo), estimado: 0, real: 0 };
+      const clave = claveRubro(categoria);
+      const actual = porCategoria.get(clave) || { categoria: etiquetaRubro(clave, catalogo), estimado: 0, real: 0 };
       actual.estimado += estimado;
       actual.real += real;
       porCategoria.set(clave, actual);
@@ -370,7 +351,7 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
         .map((c) => ({
           fecha: formatDate(c.fecha_compra),
           concepto: c.concepto,
-          categoria: c.categoria ? etiquetaCategoria(c.categoria.toUpperCase(), catalogo) : undefined,
+          categoria: c.categoria ? etiquetaRubro(claveRubro(c.categoria), catalogo) : undefined,
           proveedor: c.proveedor,
           comprobante: [c.tipo_comprobante, c.numero_comprobante].filter(Boolean).join(' ') || undefined,
           monto: Number(c.monto_total) || 0,
