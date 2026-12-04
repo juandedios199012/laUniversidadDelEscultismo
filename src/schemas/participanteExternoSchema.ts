@@ -12,17 +12,29 @@ import { z } from 'zod';
 export const EDAD_MIN = 5;
 export const EDAD_MAX = 25;
 
-/** Quita espacios extremos y colapsa los internos. */
+/**
+ * Quita espacios extremos, colapsa los internos y unifica los apóstrofos:
+ * Mac, iPhone, Word y los PDF escriben ’ ‘ ʼ ´ ` en vez de ' (O’Brien,
+ * D’Angelo). Se guardan siempre como ' para que buscar y comparar funcione.
+ * La BD hace lo mismo en _normalizar_nombre (migración 195).
+ */
 export const normalizarNombre = (valor: string): string =>
-  valor.trim().replace(/\s+/g, ' ');
+  valor.trim().replace(/\s+/g, ' ').replace(/[’‘ʼ´`]/g, "'");
 
-// Letras (incluye tildes y ñ), espacios, apóstrofo, guion y punto.
+// Letras de cualquier idioma, espacios, apóstrofo, guion y punto.
 const NOMBRE_REGEX = /^[\p{L}][\p{L}\s'.-]*$/u;
 
 const CODIGO_ASOCIADO_REGEX = /^[A-Z0-9-]{3,20}$/;
+/**
+ * Letras latinas de cualquier idioma: español (á, ñ, ü) y extranjeras
+ * (ç, ö, ø, ß, š, ł, ő, ș, ẞ…). Rangos Unicode explícitos —y no \p{L}— para
+ * que la BD (regex de PostgreSQL, independiente del locale) use exactamente
+ * el mismo conjunto. Excluye × y ÷.
+ */
+const LETRA_LATINA = 'A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ';
 // Nombre del contacto + parentesco con ( ) - / , p. ej. "Rosa Pérez (mamá)" o "Rosa Pérez - madre/tutora".
-// Mismo juego de caracteres que chk_pext_contacto_emergencia en la BD (migración 184).
-const CONTACTO_NOMBRE_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ '.()/-]*$/;
+// Mismo conjunto que chk_pext_contacto_emergencia en la BD (migración 195).
+const CONTACTO_NOMBRE_REGEX = new RegExp(`^[${LETRA_LATINA}][${LETRA_LATINA} '.()/-]*$`);
 // Número normalizado: dígitos con '+' opcional (chk_pext_contacto_telefono).
 const TELEFONO_REGEX = /^\+?\d{7,15}$/;
 
@@ -33,7 +45,7 @@ export const normalizarTelefono = (valor: string): string =>
 const nombreSchema = (
   campo: string,
   regex: RegExp = NOMBRE_REGEX,
-  mensajeFormato = `${campo}: solo letras y espacios`,
+  mensajeFormato = `${campo}: usa letras, espacios, apóstrofo ('), guion o punto`,
 ) =>
   z
     .string()
@@ -72,7 +84,7 @@ export const participanteExternoSchema = z.object({
   contacto_emergencia: nombreSchema(
     'Contacto de emergencia',
     CONTACTO_NOMBRE_REGEX,
-    'Empieza con una letra; usa letras, espacios y ( ) - / .',
+    "Empieza con una letra; usa letras, espacios, apóstrofo (') y ( ) - / .",
   ),
   contacto_telefono: z
     .string()
