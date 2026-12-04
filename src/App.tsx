@@ -7,6 +7,7 @@ import ConfiguracionDocumentosInscripcion from './components/Configuracion/Confi
 import TiposActividadAireLibre from './components/Configuracion/TiposActividadAireLibre';
 import PuntosEncuentroAireLibre from './components/Configuracion/PuntosEncuentroAireLibre';
 import TiposCostoAireLibre from './components/Configuracion/TiposCostoAireLibre';
+import CategoriasCompraAireLibre from './components/Configuracion/CategoriasCompraAireLibre';
 import Aprobadores from './components/Aprobadores/Aprobadores';
 import TextosAnexo4 from './components/Configuracion/TextosAnexo4';
 import ConceptosFinanzas from './components/Configuracion/ConceptosFinanzas';
@@ -139,6 +140,8 @@ function AppContent() {
         return <PuntosEncuentroAireLibre />;
       case 'config-tipos-costo-aire-libre':
         return <TiposCostoAireLibre />;
+      case 'config-categorias-compra-aire-libre':
+        return <CategoriasCompraAireLibre />;
       case 'aprobadores':
         return <Aprobadores />;
       case 'config-textos-anexo4':

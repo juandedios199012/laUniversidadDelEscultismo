@@ -13,9 +13,13 @@ import {
   ActividadExteriorCompleta,
   StaffActividad,
   DetallePresupuestoItem,
-  CATEGORIAS_PRESUPUESTO_ACTIVIDAD,
   ESTADOS_ACTIVIDAD_EXTERIOR,
 } from '@/services/actividadesExteriorService';
+import {
+  CategoriasCompraService,
+  etiquetaCategoriaCompra,
+  type CategoriaCompra,
+} from '@/services/categoriasCompraService';
 import { DirigenteService } from '@/services/dirigenteService';
 import { ParticipantesExternosService, totalesPagosExternos } from '@/services/participantesExternosService';
 import { Aprobador } from '@/services/aprobadoresService';
@@ -265,14 +269,19 @@ function normalizarCategoria(categoria?: string | null): string {
   return valor;
 }
 
-function etiquetaCategoria(categoria: string): string {
-  if (categoria === 'LOGISTICA') return 'Logística';
-  return CATEGORIAS_PRESUPUESTO_ACTIVIDAD.find((c) => c.value === categoria)?.label || categoria;
+/** Nombre visible de una categoría según el catálogo configurable (migración 197). */
+function etiquetaCategoria(categoria: string, catalogo: readonly CategoriaCompra[]): string {
+  if (categoria === 'LOGISTICA') return 'Logística'; // agrupación del dashboard, no del catálogo
+  return etiquetaCategoriaCompra(catalogo, categoria);
 }
 
-function aItemReporte(item: DetallePresupuestoItem, usarReal: boolean): ReporteFinancieroItem {
+function aItemReporte(
+  item: DetallePresupuestoItem,
+  usarReal: boolean,
+  catalogo: readonly CategoriaCompra[],
+): ReporteFinancieroItem {
   return {
-    categoria: etiquetaCategoria(normalizarCategoria(item.categoria)),
+    categoria: etiquetaCategoria(normalizarCategoria(item.categoria), catalogo),
     origen: item.origen,
     concepto: item.concepto,
     cantidad: Number(usarReal ? item.cantidad_real : item.cantidad_estimada) || 0,
@@ -289,12 +298,15 @@ function aItemReporte(item: DetallePresupuestoItem, usarReal: boolean): ReporteF
  */
 export async function generarReporteFinanciero(actividadId: string): Promise<ReportGenerationResult> {
   try {
-    const [actividad, detalle, pagosExternos] = await Promise.all([
+    const [actividad, detalle, pagosExternos, catalogo] = await Promise.all([
       ActividadesExteriorService.obtenerActividad(actividadId),
       ActividadesExteriorService.obtenerDetallePresupuesto(actividadId),
       // Pagos de patrullas externas: misma actividad, mismos totales (DRY).
       // Sin .catch: si fallan, el reporte avisa en vez de salir con cifras incompletas.
       ParticipantesExternosService.listarPagos(actividadId),
+      // Incluye las inactivas: compras antiguas siguen mostrando su nombre.
+      // Si falla, el reporte sale igual mostrando los códigos.
+      CategoriasCompraService.listar(false).catch(() => [] as CategoriaCompra[]),
     ]);
     const totalesExternos = totalesPagosExternos(pagosExternos);
     const { inicio, fin } = rangoFechas(actividad);
@@ -308,7 +320,7 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
     const porCategoria = new Map<string, ReporteFinancieroCategoria>();
     const acumular = (categoria: string | undefined, estimado: number, real: number) => {
       const clave = normalizarCategoria(categoria);
-      const actual = porCategoria.get(clave) || { categoria: etiquetaCategoria(clave), estimado: 0, real: 0 };
+      const actual = porCategoria.get(clave) || { categoria: etiquetaCategoria(clave, catalogo), estimado: 0, real: 0 };
       actual.estimado += estimado;
       actual.real += real;
       porCategoria.set(clave, actual);
@@ -321,8 +333,8 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
     compras.forEach((c) => acumular(c.categoria, 0, Number(c.monto_total) || 0));
 
     const categorias = Array.from(porCategoria.values()).sort((a, b) => a.categoria.localeCompare(b.categoria));
-    const itemsComprados = comprados.map((it) => aItemReporte(it, true));
-    const itemsPendientes = pendientes.map((it) => aItemReporte(it, false));
+    const itemsComprados = comprados.map((it) => aItemReporte(it, true, catalogo));
+    const itemsPendientes = pendientes.map((it) => aItemReporte(it, false, catalogo));
 
     const data: ReporteFinancieroData = {
       nombreActividad: actividad.nombre,
@@ -358,7 +370,7 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
         .map((c) => ({
           fecha: formatDate(c.fecha_compra),
           concepto: c.concepto,
-          categoria: c.categoria ? etiquetaCategoria(c.categoria.toUpperCase()) : undefined,
+          categoria: c.categoria ? etiquetaCategoria(c.categoria.toUpperCase(), catalogo) : undefined,
           proveedor: c.proveedor,
           comprobante: [c.tipo_comprobante, c.numero_comprobante].filter(Boolean).join(' ') || undefined,
           monto: Number(c.monto_total) || 0,

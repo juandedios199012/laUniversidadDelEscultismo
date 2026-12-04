@@ -920,15 +920,7 @@ export const CATALOGO_ODS: { numero: number; nombre: string }[] = [
   { numero: 17, nombre: 'Alianzas para Lograr los Objetivos' },
 ];
 
-export const CATEGORIAS_PRESUPUESTO_ACTIVIDAD = [
-  { value: 'TRANSPORTE', label: 'Transporte', emoji: '🚌' },
-  { value: 'ALIMENTACION', label: 'Alimentación', emoji: '🍽️' },
-  { value: 'ALOJAMIENTO', label: 'Alojamiento', emoji: '🏨' },
-  { value: 'MATERIALES', label: 'Materiales', emoji: '📦' },
-  { value: 'ALQUILER', label: 'Alquiler', emoji: '🎪' },
-  { value: 'SEGURO', label: 'Seguro', emoji: '🛡️' },
-  { value: 'OTROS', label: 'Otros', emoji: '📋' },
-];
+// Categorías de compra: catálogo configurable en BD (ver categoriasCompraService.ts, migración 197)
 
 export const TIPOS_COMIDA_ACTIVIDAD = [
   { value: 'DESAYUNO', label: 'Desayuno', emoji: '🍳' },

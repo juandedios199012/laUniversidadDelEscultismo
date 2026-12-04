@@ -3,7 +3,7 @@
  * UX: Formulario multi-pasos con upload de comprobante
  */
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { 
   ShoppingCart, 
   Receipt, 
@@ -40,8 +40,12 @@ import {
   ActividadesExteriorService,
   ItemPresupuestoActividad,
   TIPOS_COMPROBANTE,
-  CATEGORIAS_PRESUPUESTO_ACTIVIDAD,
 } from '@/services/actividadesExteriorService';
+import {
+  CategoriasCompraService,
+  etiquetaCategoriaCompra,
+  type CategoriaCompra,
+} from '@/services/categoriasCompraService';
 import { toast } from 'sonner';
 
 interface RegistrarCompraDialogProps {
@@ -77,6 +81,9 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
   const [concepto, setConcepto] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [categoria, setCategoria] = useState('');
+  // Catálogo configurable (Configuración > Categorías de Compra)
+  const [categorias, setCategorias] = useState<CategoriaCompra[]>([]);
+  const [errorCategorias, setErrorCategorias] = useState(false);
   const [cantidad, setCantidad] = useState('1');
   const [precioUnitario, setPrecioUnitario] = useState('');
   const [proveedor, setProveedor] = useState('');
@@ -100,6 +107,21 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
     precioUnitario: '',
     cantidad: '',
   });
+
+  useEffect(() => {
+    if (!open) return;
+    CategoriasCompraService.listar(true)
+      .then((data) => {
+        setCategorias(data);
+        setErrorCategorias(false);
+      })
+      .catch(() => setErrorCategorias(true));
+  }, [open]);
+
+  // Si la categoría elegida no está activa (p. ej. viene de un ítem del
+  // presupuesto o fue desactivada), se muestra igual para no perderla
+  const categoriaFueraDeCatalogo =
+    !!categoria && !categorias.some((c) => c.codigo === categoria.trim().toUpperCase());
 
   const resetForm = () => {
     setStep(1);
@@ -408,17 +430,25 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
                 <div className="space-y-2">
                   <Label htmlFor="categoria">Categoría</Label>
                   <Select value={categoria} onValueChange={setCategoria}>
-                    <SelectTrigger id="categoria">
-                      <SelectValue placeholder="Seleccionar" />
+                    <SelectTrigger id="categoria" aria-describedby={errorCategorias ? 'categoria-error' : undefined}>
+                      <SelectValue placeholder={categorias.length ? 'Seleccionar' : 'Sin categorías configuradas'} />
                     </SelectTrigger>
                     <SelectContent>
-                      {CATEGORIAS_PRESUPUESTO_ACTIVIDAD.map((c) => (
-                        <SelectItem key={c.value} value={c.value}>
-                          {c.emoji} {c.label}
+                      {categorias.map((c) => (
+                        <SelectItem key={c.id} value={c.codigo}>
+                          {c.icono ? `${c.icono} ` : ''}{c.descripcion}
                         </SelectItem>
                       ))}
+                      {categoriaFueraDeCatalogo && (
+                        <SelectItem value={categoria}>{categoria}</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
+                  {errorCategorias && (
+                    <p id="categoria-error" role="alert" className="text-xs text-red-600">
+                      No se pudieron cargar las categorías. Puedes guardar la compra sin categoría.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -657,7 +687,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
                   {categoria && (
                     <>
                       <div className="text-muted-foreground">Categoría:</div>
-                      <div>{CATEGORIAS_PRESUPUESTO_ACTIVIDAD.find(c => c.value === categoria)?.label || categoria}</div>
+                      <div>{etiquetaCategoriaCompra(categorias, categoria, true)}</div>
                     </>
                   )}
                   
