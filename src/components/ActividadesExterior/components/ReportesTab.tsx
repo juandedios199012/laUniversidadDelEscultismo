@@ -39,12 +39,28 @@ import { saveAs } from 'file-saver';
 import { ANEXOS_AIRE_LIBRE } from '@/modules/reports/services/anexosAireLibreRegistry';
 import { ReportStatus } from '@/modules/reports/types/reportTypes';
 import { Aprobador, AprobadoresService } from '@/services/aprobadoresService';
-import { totalesPagosExternos, type PagosExternos } from '@/services/participantesExternosService';
+import {
+  totalesPagosExternos,
+  type PagosExternos,
+  type ParticipanteExterno,
+  type PatrullaExterna,
+} from '@/services/participantesExternosService';
+import type { CajaActividad } from '@/services/finanzasActividadService';
+import { formatMonto } from '@/utils/formatoMoneda';
 
 interface ReportesTabProps {
   actividad: ActividadExteriorCompleta;
-  /** Pagos de patrullas externas: se suman a lo esperado y lo recaudado. */
+  /** Pagos de patrullas externas (respaldo si no hay caja). */
   pagosExternos?: PagosExternos | null;
+  /** Participantes y patrullas externas: cuentan en el total y en la exportación. */
+  participantesExternos?: ParticipanteExterno[];
+  patrullasExternas?: PatrullaExterna[];
+  /**
+   * Caja de la actividad (api_obtener_caja_actividad): misma fuente que la
+   * cabecera, la pestaña Finanzas y el PDF. Incluye cuotas de externos,
+   * capital y devoluciones.
+   */
+  caja?: CajaActividad | null;
 }
 
 // Tipos de reporte disponibles
@@ -62,6 +78,7 @@ const TIPOS_REPORTE = [
 const CAMPOS_REPORTE: Record<string, { id: string; label: string; default: boolean }[]> = {
   participantes: [
     { id: 'scout_nombre', label: 'Nombre', default: true },
+    { id: 'grupo', label: 'Grupo', default: true },
     { id: 'scout_codigo', label: 'Código', default: true },
     { id: 'patrulla_nombre', label: 'Patrulla', default: true },
     { id: 'monto_a_pagar', label: 'Cuota', default: true },
@@ -130,6 +147,9 @@ const CAMPOS_REPORTE: Record<string, { id: string; label: string; default: boole
 const ReportesTab: React.FC<ReportesTabProps> = ({
   actividad,
   pagosExternos,
+  participantesExternos = [],
+  patrullasExternas = [],
+  caja = null,
 }) => {
   const [inventarioDashboard, setInventarioDashboard] = useState<DashboardInventario | null>(null);
   const [loading, setLoading] = useState(true);
@@ -209,28 +229,44 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
 
   const totalesExternos = totalesPagosExternos(pagosExternos);
 
+  // Cuotas: de la caja (BD) si está disponible; si no, el cálculo local de respaldo
+  const cuotasEsperadasLocal = (actividad.participantes?.reduce(
+    (sum, p) => sum + (p.monto_a_pagar ?? actividad.costo_por_participante ?? 0), 0,
+  ) || 0) + totalesExternos.esperado;
+  const cuotasPagadasLocal = (actividad.participantes?.reduce((sum, p) => sum + (p.monto_pagado || 0), 0) || 0)
+    + totalesExternos.recaudado;
+
   // KPIs calculados
   const kpis = {
-    totalParticipantes: actividad.participantes?.length || 0,
+    totalScouts: actividad.participantes?.length || 0,
+    totalExternos: participantesExternos.length,
+    get totalParticipantes() {
+      return this.totalScouts + this.totalExternos;
+    },
     staff: actividad.staff?.length || 0,
-    
-    montoTotal: (actividad.participantes?.reduce(
-      (sum, p) => sum + (p.monto_a_pagar ?? actividad.costo_por_participante ?? 0), 0,
-    ) || 0) + totalesExternos.esperado,
-    montoPagado: (actividad.participantes?.reduce((sum, p) => sum + (p.monto_pagado || 0), 0) || 0)
-      + totalesExternos.recaudado,
+
+    montoTotal: caja?.cuotas_esperadas ?? cuotasEsperadasLocal,
+    montoPagado: caja ? caja.ingresos.cuotas_scouts + caja.ingresos.cuotas_externas : cuotasPagadasLocal,
+    capital: caja?.ingresos.capital ?? 0,
+    devoluciones: caja?.devoluciones ?? 0,
+    porDevolver: caja?.por_devolver.total ?? 0,
     get porcentajeRecaudacion() {
       return this.montoTotal > 0 ? Math.round((this.montoPagado / this.montoTotal) * 100) : 0;
     },
     
     conAutorizacion: actividad.participantes?.filter(p => p.estado_autorizacion === 'FIRMADA' || p.estado_autorizacion === 'RECIBIDA').length || 0,
     get porcentajeAutorizacion() {
-      return this.totalParticipantes > 0 ? Math.round((this.conAutorizacion / this.totalParticipantes) * 100) : 0;
+      // El Anexo 4 (autorización) aplica a los scouts del grupo, no a los externos
+      return this.totalScouts > 0 ? Math.round((this.conAutorizacion / this.totalScouts) * 100) : 0;
     },
     
     // Gastado real: ítems planificados comprados + compras directas
-    gastadoTotal: dashboardPresupuesto?.total_real
+    gastadoTotal: caja?.gastos.total ?? dashboardPresupuesto?.total_real
       ?? (actividad.compras?.reduce((sum, c) => sum + (c.monto_total || 0), 0) || 0),
+    /** Mismo saldo que la caja: cuotas + capital − gastos − devoluciones. */
+    get saldo() {
+      return caja?.saldo ?? this.montoPagado + this.capital - this.gastadoTotal - this.devoluciones;
+    },
     
     bloquesPrograma: actividad.programas?.reduce((sum: number, p) => sum + (p.bloques?.length || 0), 0) || 0,
     diasPrograma: actividad.programas?.length || 0,
@@ -263,16 +299,34 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
 
   const obtenerDatos = async (): Promise<any[]> => {
     switch (tipoReporte) {
-      case 'participantes':
-        return (actividad.participantes || []).map(p => ({
+      case 'participantes': {
+        const scouts = (actividad.participantes || []).map(p => ({
           scout_nombre: p.scout_nombre,
+          grupo: 'Nuestro grupo',
           scout_codigo: p.scout_codigo,
           patrulla_nombre: p.patrulla_nombre || '-',
-          monto_a_pagar: `S/ ${(p.monto_a_pagar || 0).toFixed(2)}`,
-          monto_pagado: `S/ ${(p.monto_pagado || 0).toFixed(2)}`,
+          monto_a_pagar: formatMonto(p.monto_a_pagar ?? actividad.costo_por_participante),
+          monto_pagado: formatMonto(p.monto_pagado),
           estado_autorizacion: p.estado_autorizacion || '-',
           confirmado: p.confirmado ? '✓ Sí' : '✗ No',
         }));
+        // Externos: la cuota se paga por patrulla, no por persona
+        const patrullaDe = new Map(patrullasExternas.map((pa) => [pa.id, pa]));
+        const externos = participantesExternos.map((pe) => {
+          const pa = pe.patrulla_actividad_id ? patrullaDe.get(pe.patrulla_actividad_id) : undefined;
+          return {
+            scout_nombre: `${pe.nombres} ${pe.apellidos}`,
+            grupo: pa?.grupo_nombre ?? 'Externo',
+            scout_codigo: pe.codigo_asociado || '-',
+            patrulla_nombre: pa?.nombre ?? 'Sin patrulla',
+            monto_a_pagar: formatMonto(actividad.costo_por_participante),
+            monto_pagado: 'Pago por patrulla',
+            estado_autorizacion: '-',
+            confirmado: '-',
+          };
+        });
+        return [...scouts, ...externos];
+      }
       
       case 'presupuesto': {
         const detalle = await ActividadesExteriorService.obtenerDetallePresupuesto(actividad.id);
@@ -501,6 +555,8 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
               </div>
             </div>
             <div className="mt-2 flex gap-2 text-xs">
+              <Badge variant="outline">{kpis.totalScouts} scouts</Badge>
+              {kpis.totalExternos > 0 && <Badge variant="outline">{kpis.totalExternos} externos</Badge>}
               <Badge variant="outline">{kpis.staff} staff</Badge>
             </div>
           </CardContent>
@@ -514,14 +570,14 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
                 <Wallet className="h-5 w-5 text-green-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">S/ {kpis.montoPagado.toFixed(0)}</p>
+                <p className="text-2xl font-bold tabular-nums">{formatMonto(kpis.montoPagado)}</p>
                 <p className="text-xs text-muted-foreground">Recaudado</p>
               </div>
             </div>
             <div className="mt-2">
               <div className="flex justify-between text-xs mb-1">
                 <span>{kpis.porcentajeRecaudacion}% del total</span>
-                <span>S/ {kpis.montoTotal.toFixed(0)}</span>
+                <span>de {formatMonto(kpis.montoTotal)}</span>
               </div>
               <Progress value={kpis.porcentajeRecaudacion} className="h-2" />
             </div>
@@ -543,7 +599,7 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
             <div className="mt-2">
               <div className="flex justify-between text-xs mb-1">
                 <span>{kpis.porcentajeAutorizacion}% aprobadas</span>
-                <span>{kpis.totalParticipantes - kpis.conAutorizacion} pendientes</span>
+                <span>{kpis.totalScouts - kpis.conAutorizacion} pendientes</span>
               </div>
               <Progress value={kpis.porcentajeAutorizacion} className="h-2" />
             </div>
@@ -582,29 +638,49 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-between items-center py-2 border-b">
-              <span className="text-muted-foreground">Cuotas esperadas</span>
-              <span className="font-medium">S/ {kpis.montoTotal.toFixed(2)}</span>
+              <span className="text-muted-foreground">Cuotas esperadas (scouts y externos)</span>
+              <span className="font-medium tabular-nums">{formatMonto(kpis.montoTotal)}</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b">
               <span className="text-muted-foreground">Cuotas recaudadas</span>
-              <span className="font-medium text-green-600">S/ {kpis.montoPagado.toFixed(2)}</span>
+              <span className="font-medium text-green-600 tabular-nums">{formatMonto(kpis.montoPagado)}</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b">
               <span className="text-muted-foreground">Cuotas pendientes</span>
-              <span className="font-medium text-orange-600">S/ {(kpis.montoTotal - kpis.montoPagado).toFixed(2)}</span>
+              <span className="font-medium text-orange-600 tabular-nums">{formatMonto(Math.max(kpis.montoTotal - kpis.montoPagado, 0))}</span>
             </div>
+            {kpis.capital > 0 && (
+              <div className="flex justify-between items-center py-2 border-b">
+                <span className="text-muted-foreground">Capital (adelantos, préstamos, donaciones…)</span>
+                <span className="font-medium text-green-600 tabular-nums">{formatMonto(kpis.capital)}</span>
+              </div>
+            )}
             <Separator />
             <div className="flex justify-between items-center py-2 border-b">
               <span className="text-muted-foreground">Total gastado</span>
-              <span className="font-medium">S/ {kpis.gastadoTotal.toFixed(2)}</span>
+              <span className="font-medium tabular-nums">{formatMonto(kpis.gastadoTotal)}</span>
             </div>
+            {kpis.devoluciones > 0 && (
+              <div className="flex justify-between items-center py-2 border-b">
+                <span className="text-muted-foreground">Devuelto de adelantos y préstamos</span>
+                <span className="font-medium tabular-nums">{formatMonto(kpis.devoluciones)}</span>
+              </div>
+            )}
             <Separator />
             <div className="flex justify-between items-center py-2 text-lg font-semibold">
-              <span>Saldo (recaudado − gastado)</span>
-              <span className={kpis.montoPagado - kpis.gastadoTotal >= 0 ? 'text-green-600' : 'text-red-600'}>
-                S/ {(kpis.montoPagado - kpis.gastadoTotal).toFixed(2)}
+              <span>Saldo en caja</span>
+              <span className={`tabular-nums ${kpis.saldo >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {formatMonto(kpis.saldo)}
               </span>
             </div>
+            {kpis.porDevolver > 0 && (
+              <p className="text-sm text-amber-700">Por devolver: {formatMonto(kpis.porDevolver)}</p>
+            )}
+            {!caja && (
+              <p className="text-xs text-amber-700" role="note">
+                Sin acceso a la caja de la actividad: el saldo no incluye capital ni devoluciones.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               El reporte financiero completo en PDF está en el módulo Reportes › Finanzas de Actividad (Aire Libre).
             </p>

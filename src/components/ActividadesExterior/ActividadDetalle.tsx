@@ -104,13 +104,18 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const { puedeCrear, puedeEditar, puedeEliminar, tienePermisoAireLibre } = usePermissions();
 
   // Participantes externos: una sola carga, compartida por el encabezado y su pestaña
-  const externos = useParticipantesExternos(actividadId, tienePermisoAireLibre('tab_participantes'));
+  // También en Reportes: sus cifras deben incluir a los externos (migración 203)
+  const externos = useParticipantesExternos(
+    actividadId,
+    tienePermisoAireLibre('tab_participantes') || tienePermisoAireLibre('tab_reportes'),
+  );
   const totalExternos = externos.listado.participantes.length;
 
   // Sub campos: modo (por patrullas / por juegos) y sub campo de cada juego
   // Dinero de la actividad: una sola carga (cabecera + pestaña Finanzas)
   const puedeVerFinanzas =
-    tienePermisoAireLibre('tab_presupuesto') || tienePermisoAireLibre('tab_compras') || tienePermisoAireLibre('gestionar_pagos');
+    tienePermisoAireLibre('tab_presupuesto') || tienePermisoAireLibre('tab_compras') ||
+    tienePermisoAireLibre('gestionar_pagos') || tienePermisoAireLibre('tab_reportes');
   const finanzas = useFinanzasActividad(actividadId, puedeVerFinanzas);
 
   const configSubcampos = useConfigSubcampos(
@@ -1488,6 +1493,9 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           <ReportesTab
             actividad={actividad}
             pagosExternos={externos.pagos}
+            participantesExternos={externos.listado.participantes}
+            patrullasExternas={externos.listado.patrullas}
+            caja={finanzas.caja}
           />
         </TabsContent>
       </Tabs>
