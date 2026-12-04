@@ -3157,7 +3157,8 @@ export class ActividadesExteriorService {
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || 'Error al importar patrullas');
 
-    return { cantidad: data.cantidad_importadas || 0 };
+    // La BD responde { importadas: n } (migraciones 73 y 196)
+    return { cantidad: Number(data.importadas ?? 0) };
   }
 
   /**

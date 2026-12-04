@@ -173,11 +173,12 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
       const result = await ActividadesExteriorService.importarPatrullasSistema(actividadId);
       
       if (result.cantidad > 0) {
-        toast.success(`Se importaron ${result.cantidad} patrullas del sistema`);
-        onRefresh();
+        toast.success(`Se importaron ${result.cantidad} patrulla(s) del grupo`);
       } else {
-        toast.info('No se encontraron patrullas nuevas para importar');
+        toast.info('Todas las patrullas del grupo ya estaban en la actividad');
       }
+      // Siempre se recarga: la lista refleja lo que hay en la BD aunque el conteo falle
+      onRefresh();
     } catch (error) {
       console.error('Error importando patrullas:', error);
       toast.error('Error al importar patrullas');
