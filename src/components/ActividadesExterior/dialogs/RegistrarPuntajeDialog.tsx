@@ -33,6 +33,7 @@ import {
   type ModoPuntaje,
 } from '@/modules/puntajes';
 import { toast } from 'sonner';
+import { nombreGrupoPatrulla } from '@/services/participantesExternosService';
 
 interface ResultadoPatrulla {
   /** Modo manual: lo escrito (vacío = no jugó). */
@@ -44,9 +45,7 @@ interface ResultadoPatrulla {
 
 const VACIO: ResultadoPatrulla = { texto: '', observaciones: '' };
 
-/** Patrullas del grupo propio no tienen grupo_nombre (grupo_scout_id NULL). */
-const GRUPO_PROPIO = 'Nuestro grupo';
-const grupoDe = (p: PatrullaActividad) => p.grupo_nombre || GRUPO_PROPIO;
+const grupoDe = (p: PatrullaActividad) => nombreGrupoPatrulla(p.grupo_nombre);
 /** "Cóndores (Grupo Scout Santa Rosa)": nombre único aunque se repita entre grupos. */
 const nombreCompleto = (p: PatrullaActividad) => `${p.nombre} (${grupoDe(p)})`;
 

@@ -41,6 +41,8 @@ import { ReportStatus } from '@/modules/reports/types/reportTypes';
 import { Aprobador, AprobadoresService } from '@/services/aprobadoresService';
 import {
   totalesPagosExternos,
+  nombreGrupoPatrulla,
+  GRUPO_PROPIO,
   type PagosExternos,
   type ParticipanteExterno,
   type PatrullaExterna,
@@ -229,6 +231,36 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
 
   const totalesExternos = totalesPagosExternos(pagosExternos);
 
+  // Patrulla de cada participante POR SU ENLACE (patrulla_actividad_id), igual
+  // que la pestaña Participantes. Antes se leía patrulla_nombre, un campo antiguo
+  // que ya no se llena: todos salían como "Sin patrulla".
+  const grupoExterno = new Map(patrullasExternas.map((pa) => [pa.id, pa.grupo_nombre]));
+  const infoPatrulla = new Map(
+    (actividad.patrullas_actividad || []).map((pa) => [
+      pa.id,
+      { nombre: pa.nombre, grupo: nombreGrupoPatrulla(grupoExterno.get(pa.id) ?? pa.grupo_nombre) },
+    ]),
+  );
+  const nombrePatrulla = (id?: string | null) => (id ? infoPatrulla.get(id)?.nombre : undefined) ?? 'Sin patrulla';
+
+  // Distribución por patrulla: scouts del grupo + externos, con su grupo
+  const distribucion = (() => {
+    const filas = new Map<string, { nombre: string; grupo: string; scouts: number; externos: number }>();
+    const sumar = (id: string | null | undefined, tipo: 'scouts' | 'externos') => {
+      const clave = id && infoPatrulla.has(id) ? id : 'SIN';
+      const info = clave === 'SIN' ? { nombre: 'Sin patrulla', grupo: '' } : infoPatrulla.get(clave)!;
+      const fila = filas.get(clave) ?? { ...info, scouts: 0, externos: 0 };
+      fila[tipo] += 1;
+      filas.set(clave, fila);
+    };
+    (actividad.participantes || []).forEach((p) => sumar(p.patrulla_actividad_id, 'scouts'));
+    participantesExternos.forEach((pe) => sumar(pe.patrulla_actividad_id, 'externos'));
+    // Grupo propio primero, luego los externos; "Sin patrulla" al final
+    const rango = (grupo: string) => (grupo === GRUPO_PROPIO ? 0 : grupo === '' ? 2 : 1);
+    return [...filas.values()].sort((a, b) =>
+      rango(a.grupo) - rango(b.grupo) || a.grupo.localeCompare(b.grupo) || a.nombre.localeCompare(b.nombre));
+  })();
+
   // Cuotas: de la caja (BD) si está disponible; si no, el cálculo local de respaldo
   const cuotasEsperadasLocal = (actividad.participantes?.reduce(
     (sum, p) => sum + (p.monto_a_pagar ?? actividad.costo_por_participante ?? 0), 0,
@@ -302,9 +334,9 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
       case 'participantes': {
         const scouts = (actividad.participantes || []).map(p => ({
           scout_nombre: p.scout_nombre,
-          grupo: 'Nuestro grupo',
+          grupo: GRUPO_PROPIO,
           scout_codigo: p.scout_codigo,
-          patrulla_nombre: p.patrulla_nombre || '-',
+          patrulla_nombre: nombrePatrulla(p.patrulla_actividad_id),
           monto_a_pagar: formatMonto(p.monto_a_pagar ?? actividad.costo_por_participante),
           monto_pagado: formatMonto(p.monto_pagado),
           estado_autorizacion: p.estado_autorizacion || '-',
@@ -738,25 +770,28 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
             {/* Por patrulla */}
             <div>
               <h4 className="font-medium mb-3">Por Patrulla</h4>
-              <div className="space-y-2 max-h-40 overflow-y-auto">
-                {Object.entries(
-                  (actividad.participantes || []).reduce((acc: Record<string, number>, p) => {
-                    const patrulla = p.patrulla_nombre || 'Sin patrulla';
-                    acc[patrulla] = (acc[patrulla] || 0) + 1;
-                    return acc;
-                  }, {})
-                ).map(([patrulla, count]) => (
-                  <div key={patrulla} className="flex justify-between items-center">
-                    <span className="text-sm truncate">{patrulla}</span>
-                    <Badge variant="outline">{count}</Badge>
-                  </div>
+              <ul className="space-y-2 max-h-56 overflow-y-auto" aria-label="Participantes por patrulla">
+                {distribucion.map((f) => (
+                  <li key={`${f.grupo}-${f.nombre}`} className="flex justify-between items-center gap-2">
+                    <span className="min-w-0">
+                      <span className="block text-sm truncate">{f.nombre}</span>
+                      {f.grupo && <span className="block text-xs text-muted-foreground truncate">{f.grupo}</span>}
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      {f.scouts > 0 && f.externos > 0 && (
+                        <span className="text-xs text-muted-foreground">{f.scouts} scouts · {f.externos} externos</span>
+                      )}
+                      <Badge variant="outline" aria-label={`${f.scouts + f.externos} participantes`}>{f.scouts + f.externos}</Badge>
+                    </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
 
             {/* Por estado de autorización */}
             <div>
               <h4 className="font-medium mb-3">Por Estado de Autorización</h4>
+              <p className="text-xs text-muted-foreground mb-2">Solo scouts del grupo (el Anexo 4 no aplica a externos).</p>
               <div className="space-y-2 max-h-40 overflow-y-auto">
                 {Object.entries(
                   (actividad.participantes || []).reduce((acc: Record<string, number>, p) => {

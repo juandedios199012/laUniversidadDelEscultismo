@@ -305,6 +305,12 @@ export const ParticipantesExternosService = {
   },
 };
 
+/** Etiqueta de las patrullas del grupo propio (no tienen grupo_scout_id). */
+export const GRUPO_PROPIO = 'Nuestro grupo';
+
+/** Grupo de una patrulla de la actividad: el externo o el propio. */
+export const nombreGrupoPatrulla = (grupoNombre?: string | null): string => grupoNombre || GRUPO_PROPIO;
+
 /** "Lima 12 · Grupo Scout Santa Rosa" para mostrar un grupo de forma única. */
 export const etiquetaGrupo = (g: { region: string; numeral: string; nombre: string }) =>
   `${g.region} ${g.numeral} · ${g.nombre}`;
