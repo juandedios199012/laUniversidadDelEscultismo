@@ -82,6 +82,7 @@ import SubCamposTab from './components/SubCamposTab';
 import InventarioTab from './components/InventarioTab';
 import ReportesTab from './components/ReportesTab';
 import ParticipantesExternosCard from './components/ParticipantesExternosCard';
+import ResumenParticipantes from './components/ResumenParticipantes';
 import { useParticipantesExternos } from './hooks/useParticipantesExternos';
 import { useConfigSubcampos } from './hooks/useConfigSubcampos';
 import PuntajesTab from './components/PuntajesTab';
@@ -1043,6 +1044,12 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
         {/* Tab Participantes: sub-pestañas para que los externos (la mayoría en
             eventos abiertos) no queden escondidos debajo de la lista de scouts */}
         <TabsContent value="participantes">
+          <ResumenParticipantes
+            scouts={actividad.participantes}
+            patrullas={actividad.patrullas_actividad || []}
+            externos={externos.listado}
+            cargandoExternos={externos.cargando}
+          />
           <Tabs
             value={subTabParticipantes}
             onValueChange={(v) => {
@@ -1485,6 +1492,12 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
             puedeEliminar={puedeEliminar('actividades_exterior')}
             onCambio={cargarActividad}
             detallePatrulla={etiquetaGrupoRanking}
+            exportacion={{
+              actividad,
+              juegos: actividad.programas.flatMap((pr) =>
+                pr.bloques.filter((b) => b.id).map((b) => ({ id: b.id!, nombre: b.nombre }))),
+              grupoDePatrulla,
+            }}
           />
         </TabsContent>
 

@@ -9,6 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { Flag } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SubcamposService, type ModoSubcampos, type RankingSubcampo } from '@/services/subcamposService';
+import { puestosConEmpate } from '@/modules/puntajes';
 
 interface Props {
   actividadId: string;
@@ -39,6 +40,8 @@ const RankingSubcampos: React.FC<Props> = ({ actividadId, modo, puntajes, asigna
   if (data.length === 0 && !error) return null;
 
   const actual = data.find((d) => d.subcampo_id === seleccionado);
+  // Empates comparten puesto, igual que el ranking general
+  const puestos = actual ? puestosConEmpate(actual.ranking.map((p) => ({ total: Number(p.puntaje) }))) : [];
 
   return (
     <Card>
@@ -87,7 +90,7 @@ const RankingSubcampos: React.FC<Props> = ({ actividadId, modo, puntajes, asigna
               {actual.ranking.map((p, i) => (
                 <li key={p.patrulla_id} className="flex items-center gap-3 rounded-lg bg-muted/50 p-2">
                   <span className="w-8 h-8 rounded-full bg-background flex items-center justify-center font-bold text-sm">
-                    {i + 1}
+                    {puestos[i]}
                   </span>
                   <span className="text-lg">{p.patrulla_icono}</span>
                   <span className="flex-1 min-w-0 truncate">

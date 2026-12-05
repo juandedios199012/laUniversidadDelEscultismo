@@ -29,3 +29,16 @@ export function agruparRanking(resultados: readonly ResultadoRegistrado[]): Fila
   }
   return [...porPatrulla.values()].sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre));
 }
+
+/**
+ * Puesto de cada fila de un ranking ya ordenado de mayor a menor: gana quien
+ * tiene más puntos y los empates comparten puesto; el siguiente salta los
+ * puestos ocupados (100, 100, 80 → 1, 1, 3).
+ */
+export function puestosConEmpate(filas: readonly { total: number }[]): number[] {
+  const puestos: number[] = [];
+  filas.forEach((f, i) => {
+    puestos.push(i > 0 && f.total === filas[i - 1].total ? puestos[i - 1] : i + 1);
+  });
+  return puestos;
+}

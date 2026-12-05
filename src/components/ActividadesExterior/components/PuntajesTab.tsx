@@ -6,7 +6,7 @@
  * Los resultados se registran desde cada juego en la pestaña Programa.
  */
 import { useState, type ReactNode } from 'react';
-import { Award, Trash2 } from 'lucide-react';
+import { Award, FileDown, FileSpreadsheet, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { ActividadesExteriorService, type PuntajeActividad } from '@/services/actividadesExteriorService';
+import { SubcamposService } from '@/services/subcamposService';
+import type { DatosExportRanking } from '../utils/exportarRanking';
 import { ListaRanking, agruparRanking } from '@/modules/puntajes';
 import type { ConfigSubcamposState } from '../hooks/useConfigSubcampos';
 import RankingSubcampos from './RankingSubcampos';
@@ -37,6 +39,8 @@ interface Props {
   onCambio: () => void;
   /** Texto extra junto al nombre de una patrulla (p. ej. su grupo scout). */
   detallePatrulla?: (patrullaId: string) => ReactNode;
+  /** Datos de la actividad para exportar el ranking a PDF / Excel. */
+  exportacion: Pick<DatosExportRanking, 'actividad' | 'juegos' | 'grupoDePatrulla'>;
 }
 
 export default function PuntajesTab({
@@ -47,10 +51,30 @@ export default function PuntajesTab({
   puedeEliminar,
   onCambio,
   detallePatrulla,
+  exportacion,
 }: Props) {
   const [porEliminar, setPorEliminar] = useState<PuntajeActividad | null>(null);
   const [eliminando, setEliminando] = useState(false);
   const ranking = agruparRanking(puntajes);
+  const [exportando, setExportando] = useState<'pdf' | 'excel' | null>(null);
+
+  const exportar = async (formato: 'pdf' | 'excel') => {
+    setExportando(formato);
+    try {
+      // Carga diferida: jsPDF / ExcelJS solo cuando se pide el archivo
+      const [mod, subcampos] = await Promise.all([
+        import('../utils/exportarRanking'),
+        configSubcampos.subcampos.length > 0 ? SubcamposService.ranking(actividadId) : Promise.resolve([]),
+      ]);
+      const datos: DatosExportRanking = { ...exportacion, puntajes, subcampos };
+      if (formato === 'pdf') mod.exportarRankingPDF(datos);
+      else await mod.exportarRankingExcel(datos);
+    } catch (error) {
+      toast.error((error as Error).message || 'No se pudo generar el archivo');
+    } finally {
+      setExportando(null);
+    }
+  };
 
   const eliminar = async () => {
     if (!porEliminar) return;
@@ -103,6 +127,18 @@ export default function PuntajesTab({
             <CardDescription>
               Registra puntajes desde el juego correspondiente en la pestaña "Programa".
             </CardDescription>
+            {ranking.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button size="sm" variant="outline" disabled={!!exportando} onClick={() => exportar('pdf')}>
+                  <FileDown className="h-4 w-4 mr-2" aria-hidden="true" />
+                  {exportando === 'pdf' ? 'Generando…' : 'Descargar PDF'}
+                </Button>
+                <Button size="sm" variant="outline" disabled={!!exportando} onClick={() => exportar('excel')}>
+                  <FileSpreadsheet className="h-4 w-4 mr-2" aria-hidden="true" />
+                  {exportando === 'excel' ? 'Generando…' : 'Descargar Excel'}
+                </Button>
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             {ranking.length === 0 ? (
