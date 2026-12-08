@@ -72,6 +72,7 @@ import {
   ESTADOS_COMPRA_INGREDIENTE,
 } from '@/services/actividadesExteriorService';
 import RegistrarCompraItemDialog from '../dialogs/RegistrarCompraItemDialog';
+import RegistrarDonacionIngredienteDialog from '../dialogs/RegistrarDonacionIngredienteDialog';
 
 // Schema de validación para nuevo ingrediente
 const ingredienteSchema = z.object({
@@ -112,6 +113,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
   // Estado para el modal de registro de compra
   const [showCompraDialog, setShowCompraDialog] = useState(false);
   const [ingredienteParaCompra, setIngredienteParaCompra] = useState<IngredienteMenu | null>(null);
+  const [ingredienteDonado, setIngredienteDonado] = useState<IngredienteMenu | null>(null);
 
   // Form para agregar nuevo ingrediente
   const form = useForm<IngredienteFormData>({
@@ -219,6 +221,11 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
       setShowCompraDialog(true);
       return;
     }
+    // Si fue donado: quién lo donó, su valor de referencia y constancia (opcionales)
+    if (nuevoEstado === 'DONADO') {
+      setIngredienteDonado(ingrediente);
+      return;
+    }
     
     // Para otros estados, actualizar directamente
     try {
@@ -256,6 +263,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
   const totalDiferencia = ingredientes.reduce((sum, i) => sum + (i.diferencia || 0), 0);
   const totalPendientes = ingredientes.filter(i => i.estado_compra === 'PENDIENTE').length;
   const totalComprados = ingredientes.filter(i => i.estado_compra === 'COMPRADO' || i.estado_compra === 'RECIBIDO').length;
+  const totalDonados = ingredientes.filter(i => i.estado_compra === 'DONADO').length;
 
 
   if (loading) {
@@ -290,6 +298,11 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
           {totalComprados > 0 && (
             <Badge variant="outline" className="text-green-600 border-green-300">
               ✅ {totalComprados} comprados
+            </Badge>
+          )}
+          {totalDonados > 0 && (
+            <Badge variant="outline" className="text-violet-600 border-violet-300">
+              🎁 {totalDonados} donados
             </Badge>
           )}
           
@@ -740,6 +753,13 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
       </Dialog>
 
       {/* Dialog para registrar compra */}
+      <RegistrarDonacionIngredienteDialog
+        actividadId={actividadId}
+        ingrediente={ingredienteDonado}
+        onOpenChange={(open) => { if (!open) setIngredienteDonado(null); }}
+        onSuccess={() => { setIngredienteDonado(null); cargarIngredientes(); }}
+      />
+
       <RegistrarCompraItemDialog
         open={showCompraDialog}
         onOpenChange={(open) => {

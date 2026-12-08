@@ -2,30 +2,22 @@
  * Gastos de la actividad: compras directas (se registran aquí) y el total
  * de ítems comprados de Menú, Materiales y Logística (se compran en su
  * pestaña; el detalle por rubro está en "Presupuesto").
+ * Las compras no se borran: se anulan con motivo y quedan a la vista.
  */
-import React, { useState } from 'react';
-import { Edit, FileText, Plus, ShoppingCart, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import React, { useEffect, useState } from 'react';
+import { Ban, Edit, FileText, Plus, ShoppingCart } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
   ActividadesExteriorService,
   type CompraActividad,
+  type CompraAnulada,
   type ItemPresupuestoActividad,
 } from '@/services/actividadesExteriorService';
 import type { CajaActividad } from '@/services/finanzasActividadService';
 import RegistrarCompraDialog from '../dialogs/RegistrarCompraDialog';
+import AnularCompraDialog from './AnularCompraDialog';
 import { formatMonto } from '@/utils/formatoMoneda';
 import { formatearFecha } from '@/utils/dateUtils';
 
@@ -36,30 +28,31 @@ interface Props {
   caja: CajaActividad | null;
   puedeRegistrar: boolean;
   puedeEditar: boolean;
-  puedeEliminar: boolean;
+  /** Anular requiere aprobar_gastos (separación de funciones). */
+  puedeAnular: boolean;
   onCambio: () => void;
 }
 
 const GastosActividad: React.FC<Props> = ({
-  actividadId, compras, presupuesto, caja, puedeRegistrar, puedeEditar, puedeEliminar, onCambio,
+  actividadId, compras, presupuesto, caja, puedeRegistrar, puedeEditar, puedeAnular, onCambio,
 }) => {
   // undefined = cerrado · null = nueva · compra = editar
   const [compraDialogo, setCompraDialogo] = useState<CompraActividad | null | undefined>(undefined);
-  const [porEliminar, setPorEliminar] = useState<CompraActividad | null>(null);
+  const [porAnular, setPorAnular] = useState<CompraActividad | null>(null);
+  const [anuladas, setAnuladas] = useState<CompraAnulada[]>([]);
   const totalCompras = compras.reduce((s, c) => s + Number(c.monto_total), 0);
 
-  const eliminar = async () => {
-    if (!porEliminar) return;
-    try {
-      await ActividadesExteriorService.eliminarCompra(porEliminar.id);
-      toast.success('Compra eliminada');
-      onCambio();
-    } catch (err) {
-      toast.error((err as Error).message || 'No se pudo eliminar');
-    } finally {
-      setPorEliminar(null);
-    }
-  };
+  // Se recarga cuando cambian las compras (p. ej. después de anular una)
+  useEffect(() => {
+    let vigente = true;
+    ActividadesExteriorService.listarComprasAnuladas(actividadId)
+      .then((lista) => { if (vigente) setAnuladas(lista); })
+      .catch((err) => {
+        console.warn('No se pudieron cargar las compras anuladas:', err);
+        if (vigente) setAnuladas([]);
+      });
+    return () => { vigente = false; };
+  }, [actividadId, compras]);
 
   return (
     <Card>
@@ -129,10 +122,10 @@ const GastosActividad: React.FC<Props> = ({
                             <Edit className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         )}
-                        {puedeEliminar && (
+                        {puedeAnular && (
                           <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => setPorEliminar(compra)} aria-label={`Eliminar ${compra.concepto}`}>
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            onClick={() => setPorAnular(compra)} aria-label={`Anular ${compra.concepto}`}>
+                            <Ban className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         )}
                       </div>
@@ -150,6 +143,36 @@ const GastosActividad: React.FC<Props> = ({
             </table>
           </div>
         )}
+
+        {anuladas.length > 0 && (
+          <details className="mt-4 rounded-md border p-3 text-sm">
+            <summary className="cursor-pointer font-medium text-muted-foreground">
+              Compras anuladas ({anuladas.length}) · no suman en la caja
+            </summary>
+            <ul className="mt-3 space-y-2">
+              {anuladas.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2 last:border-0">
+                  <div>
+                    <p className="font-medium line-through decoration-muted-foreground/60">{a.concepto}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Motivo: {a.motivo} · {a.anulado_por_nombre || 'Usuario desconocido'},{' '}
+                      {formatearFecha(a.anulado_at, { day: '2-digit', month: 'short', year: 'numeric' })}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="tabular-nums text-muted-foreground">{formatMonto(a.monto_total)}</span>
+                    {a.comprobante_url && (
+                      <a href={a.comprobante_url} target="_blank" rel="noreferrer" className="text-xs underline"
+                        aria-label={`Ver comprobante de ${a.concepto} (anulada)`}>
+                        Comprobante
+                      </a>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </CardContent>
 
       <RegistrarCompraDialog
@@ -161,23 +184,11 @@ const GastosActividad: React.FC<Props> = ({
         onSuccess={onCambio}
       />
 
-      <AlertDialog open={!!porEliminar} onOpenChange={(o) => !o && setPorEliminar(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar esta compra?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {porEliminar && `${porEliminar.concepto} · ${formatMonto(porEliminar.monto_total)}. `}
-              Se quita de los gastos de la actividad y de Finanzas del grupo.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={eliminar} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Eliminar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AnularCompraDialog
+        compra={porAnular}
+        onOpenChange={(o) => !o && setPorAnular(null)}
+        onSuccess={onCambio}
+      />
     </Card>
   );
 };

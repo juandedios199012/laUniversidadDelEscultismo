@@ -465,7 +465,7 @@ const RegistrarCompraItemDialog: React.FC<RegistrarCompraItemDialogProps> = ({
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
                   <div className="space-y-0.5">
                     <FormLabel className="font-medium">
-                      Adjuntar Comprobante
+                      Adjuntar comprobante (opcional)
                     </FormLabel>
                     <FormDescription className="text-xs">
                       Opcional: sube boleta, factura o ticket

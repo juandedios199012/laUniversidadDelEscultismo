@@ -1344,9 +1344,15 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
               gestionarIngresos: tienePermisoAireLibre('gestionar_pagos'),
               verGastos: tienePermisoAireLibre('tab_compras'),
               registrarCompras: tienePermisoAireLibre('registrar_compras'),
-              editarCompras: puedeEditar('actividades_exterior'),
-              eliminarCompras: puedeEliminar('actividades_exterior'),
+              // Igual que en el servidor (204): editar = registrar_compras; anular = aprobar_gastos
+              editarCompras: tienePermisoAireLibre('registrar_compras'),
+              anularCompras: tienePermisoAireLibre('aprobar_gastos'),
+              // Igual que api_valorizar_aporte (205)
+              valorizarAportes: tienePermisoAireLibre('gestionar_pagos') || tienePermisoAireLibre('registrar_compras')
+                || tienePermisoAireLibre('aprobar_gastos'),
               verPresupuesto: tienePermisoAireLibre('tab_presupuesto'),
+              // Igual que api_liquidar_actividad / api_reabrir_liquidacion (206)
+              liquidar: tienePermisoAireLibre('aprobar_gastos'),
             }}
           />
         </TabsContent>

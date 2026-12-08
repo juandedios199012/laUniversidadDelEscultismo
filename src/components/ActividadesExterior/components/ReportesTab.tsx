@@ -708,6 +708,41 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
             {kpis.porDevolver > 0 && (
               <p className="text-sm text-amber-700">Por devolver: {formatMonto(kpis.porDevolver)}</p>
             )}
+            {caja && caja.restringido.por_aplicar > 0 && (
+              <p className="text-sm text-muted-foreground tabular-nums">
+                Comprometido en donaciones con destino: {formatMonto(caja.restringido.por_aplicar)} · disponible libre:{' '}
+                <span className={caja.restringido.disponible_libre < 0 ? 'text-red-600 font-medium' : ''}>
+                  {formatMonto(caja.restringido.disponible_libre)}
+                </span>
+              </p>
+            )}
+            {caja && (
+              <div className="rounded-md border p-3 space-y-1.5">
+                <p className="text-sm font-medium">Costo real de la actividad</p>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Desembolso (gastos pagados)</span>
+                  <span className="tabular-nums">{formatMonto(caja.costo_real.desembolso)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Aportes en especie (donados o prestados)</span>
+                  <span className="tabular-nums">{formatMonto(caja.costo_real.especie)}</span>
+                </div>
+                <div className="flex justify-between text-sm font-semibold border-t pt-1.5">
+                  <span>Costo real</span>
+                  <span className="tabular-nums">{formatMonto(caja.costo_real.total)}</span>
+                </div>
+                {caja.costo_real.por_participante !== null && (
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {formatMonto(caja.costo_real.por_participante)} por participante ({caja.costo_real.participantes})
+                  </p>
+                )}
+                {caja.costo_real.aportes_sin_valorizar > 0 && (
+                  <p className="text-xs text-amber-700">
+                    {caja.costo_real.aportes_sin_valorizar} aporte(s) sin valorizar (Finanzas › Costo real).
+                  </p>
+                )}
+              </div>
+            )}
             {!caja && (
               <p className="text-xs text-amber-700" role="note">
                 Sin acceso a la caja de la actividad: el saldo no incluye capital ni devoluciones.

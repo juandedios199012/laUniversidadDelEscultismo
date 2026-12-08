@@ -17,7 +17,13 @@ import {
   ESTADOS_ACTIVIDAD_EXTERIOR,
 } from '@/services/actividadesExteriorService';
 import { RubrosService, etiquetaCatalogo, type Rubro } from '@/services/rubrosService';
-import { FinanzasActividadService, type CajaActividad } from '@/services/finanzasActividadService';
+import {
+  FinanzasActividadService,
+  LiquidacionActividadService,
+  type AporteEspecie,
+  type CajaActividad,
+  type FondoActividad,
+} from '@/services/finanzasActividadService';
 import { DirigenteService } from '@/services/dirigenteService';
 import { ParticipantesExternosService, totalesPagosExternos } from '@/services/participantesExternosService';
 import { Aprobador } from '@/services/aprobadoresService';
@@ -35,6 +41,7 @@ import {
   Anexo4Data,
   ReporteFinancieroCategoria,
   ReporteFinancieroData,
+  ReporteFinancieroDonacionDestino,
   ReporteFinancieroItem,
 } from '../types/anexoTypes';
 
@@ -279,9 +286,31 @@ function aItemReporte(item: DetallePresupuestoItem, usarReal: boolean, rubros: r
 /**
  * REPORTE FINANCIERO - Ingresos, egresos y saldo de la actividad
  */
+/**
+ * Donaciones con destino y sus gastos aplicados (rendición al donante).
+ * Sin permiso o sin datos → lista vacía (el reporte sale sin la sección).
+ */
+async function donacionesConDestino(fondos: FondoActividad[]): Promise<ReporteFinancieroDonacionDestino[]> {
+  const conDestino = fondos.filter((f) => f.destino);
+  return Promise.all(conDestino.map(async (f) => {
+    const gastos = await FinanzasActividadService.listarGastosAplicables(f.id)
+      .then((r) => r.gastos.filter((g) => g.aplicado_aqui > 0))
+      .catch(() => []);
+    return {
+      concepto: f.concepto,
+      donante: f.contraparte || undefined,
+      destino: f.destino!.destino + (f.destino!.rubro_nombre ? ` (${f.destino!.rubro_nombre})` : ''),
+      monto: Number(f.monto),
+      aplicado: Number(f.destino!.aplicado),
+      porAplicar: Number(f.destino!.por_aplicar),
+      gastos: gastos.map((g) => ({ fecha: formatDate(g.fecha), concepto: g.concepto, monto: Number(g.aplicado_aqui) })),
+    };
+  }));
+}
+
 export async function generarReporteFinanciero(actividadId: string): Promise<ReportGenerationResult> {
   try {
-    const [actividad, detalle, pagosExternos, catalogo, caja] = await Promise.all([
+    const [actividad, detalle, pagosExternos, catalogo, caja, fondos, aportes, liquidacion] = await Promise.all([
       ActividadesExteriorService.obtenerActividad(actividadId),
       ActividadesExteriorService.obtenerDetallePresupuesto(actividadId),
       // Pagos de patrullas externas: misma actividad, mismos totales (DRY).
@@ -292,7 +321,13 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
       RubrosService.listar(false).catch(() => [] as Rubro[]),
       // Capital y devoluciones (199). Sin permiso o sin datos → el reporte sale solo con cuotas.
       FinanzasActividadService.obtenerCaja(actividadId).catch(() => null as CajaActividad | null),
+      // Donaciones con destino y aportes en especie (205): mismo permiso que la caja
+      FinanzasActividadService.listarFondos(actividadId).catch(() => [] as FondoActividad[]),
+      FinanzasActividadService.listarAportes(actividadId).catch(() => [] as AporteEspecie[]),
+      // Acta de cierre (206): mismo permiso que la caja
+      LiquidacionActividadService.obtenerEstado(actividadId).then((e) => e.vigente).catch(() => null),
     ]);
+    const donaciones = await donacionesConDestino(fondos);
     const totalesExternos = totalesPagosExternos(pagosExternos);
     const { inicio, fin } = rangoFechas(actividad);
     const participantes = actividad.participantes || [];
@@ -336,6 +371,16 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
       capital: caja?.ingresos.capital ?? 0,
       devoluciones: caja?.devoluciones ?? 0,
       porDevolver: caja?.por_devolver.total ?? 0,
+      ajustesArqueo: caja?.ajustes_arqueo ?? 0,
+      liquidacion: liquidacion ? {
+        fecha: formatDate(new Date(liquidacion.liquidado_at)),
+        por: liquidacion.liquidado_por_nombre,
+        saldoSistema: Number(liquidacion.saldo_sistema),
+        saldoContado: Number(liquidacion.saldo_contado),
+        diferencia: Number(liquidacion.diferencia),
+        observacion: liquidacion.observacion,
+        destinoSaldo: liquidacion.destino_saldo,
+      } : undefined,
       totalEstimado: detalle.reduce((acc, it) => acc + (Number(it.subtotal_estimado) || 0), 0),
       totalGastado: categorias.reduce((acc, c) => acc + c.real, 0),
       totalPendienteCompra: itemsPendientes.reduce((acc, it) => acc + it.subtotalEstimado, 0),
@@ -364,6 +409,23 @@ export async function generarReporteFinanciero(actividadId: string): Promise<Rep
           monto: Number(c.monto_total) || 0,
         })),
       itemsPendientes,
+      costoReal: caja ? {
+        desembolso: caja.costo_real.desembolso,
+        especie: caja.costo_real.especie,
+        total: caja.costo_real.total,
+        participantes: caja.costo_real.participantes,
+        porParticipante: caja.costo_real.por_participante,
+        sinValorizar: caja.costo_real.aportes_sin_valorizar,
+      } : undefined,
+      donacionesConDestino: donaciones,
+      aportesEspecie: aportes.map((a) => ({
+        concepto: a.concepto,
+        seccion: a.seccion,
+        aportante: a.aportante || undefined,
+        modalidad: a.modalidad,
+        cantidad: `${Number(a.cantidad)} ${a.unidad || ''}`.trim(),
+        valorTotal: a.valor_total !== null ? Number(a.valor_total) : null,
+      })),
     };
 
     const Component = React.createElement(ReporteFinancieroTemplate, { data });

@@ -623,7 +623,7 @@ const RegistrarCompraDialog: React.FC<RegistrarCompraDialogProps> = ({
 
               {/* Foto del comprobante */}
               <div className="space-y-2">
-                <Label>Foto del comprobante</Label>
+                <Label>Foto del comprobante (opcional)</Label>
                 
                 {comprobantePreview ? (
                   <div className="relative rounded-lg overflow-hidden border">

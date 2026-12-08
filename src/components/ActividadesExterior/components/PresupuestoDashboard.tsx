@@ -100,11 +100,16 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
     );
   }
 
-  const porcentajeAvance = dashboard.total_estimado > 0
-    ? Math.min((dashboard.total_real / dashboard.total_estimado) * 100, 100)
-    : 0;
+  // Lo donado no se paga ni es ahorro: se compara lo gastado contra lo que
+  // había que pagar (estimado − cubierto con donaciones).
+  const totalDonado = Number(dashboard.total_donado ?? 0);
+  const itemsDonados = dashboard.items_donados ?? 0;
+  const estimadoAPagar = dashboard.total_estimado - totalDonado;
+  const porcentajeAvance = estimadoAPagar > 0
+    ? Math.min((dashboard.total_real / estimadoAPagar) * 100, 100)
+    : (dashboard.total_estimado > 0 ? 100 : 0);
 
-  const diferenciaTotal = dashboard.total_real - dashboard.total_estimado;
+  const diferenciaTotal = dashboard.total_real - estimadoAPagar;
   const esAhorro = diferenciaTotal < 0;
   const totalItems = dashboard.total_items ?? (dashboard.items_comprados + dashboard.items_pendientes);
 
@@ -117,7 +122,7 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
           <p className="text-sm text-muted-foreground">{actividadNombre}</p>
         </div>
         <Badge variant="outline" className="text-sm">
-          {dashboard.items_comprados}/{totalItems} comprados
+          {dashboard.items_comprados + itemsDonados}/{totalItems} conseguidos
         </Badge>
       </div>
 
@@ -130,6 +135,9 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
               <div>
                 <p className="text-sm text-muted-foreground">Estimado</p>
                 <p className="text-2xl font-bold">{formatMonto(dashboard.total_estimado)}</p>
+                {totalDonado > 0 && (
+                  <p className="text-xs text-violet-700 tabular-nums">🎁 Cubierto con donaciones: {formatMonto(totalDonado)}</p>
+                )}
               </div>
               <Banknote className="h-8 w-8 text-blue-500 opacity-50" />
             </div>
@@ -185,6 +193,7 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
               <Progress value={porcentajeAvance} className="h-2" />
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{dashboard.items_comprados} comprados</span>
+                {itemsDonados > 0 && <span>{itemsDonados} donados</span>}
                 <span>{dashboard.items_pendientes} pendientes</span>
               </div>
             </div>
@@ -206,12 +215,14 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
               {dashboard.por_categoria.map((categoria) => {
                 const catEstimado = Number(categoria.total_estimado ?? 0);
                 const catReal = Number(categoria.total_real ?? 0);
-                const catDiferencia = catReal - catEstimado;
+                const catDonado = Number(categoria.total_donado ?? 0);
+                const catDiferencia = catReal - (catEstimado - catDonado);
                 const catEsAhorro = catDiferencia < 0;
                 const catSinPresupuesto = catEstimado === 0 && catReal > 0;
-                const catAvance = catEstimado > 0
-                  ? (catReal / catEstimado) * 100
-                  : 0;
+                const catAPagar = catEstimado - catDonado;
+                const catAvance = catAPagar > 0
+                  ? (catReal / catAPagar) * 100
+                  : (catEstimado > 0 ? 100 : 0);
                 const catItems = categoria.total_items ?? categoria.items_count ?? 0;
 
                 return (
@@ -224,6 +235,7 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
                             <p className="font-medium">{categoria.nombre || categoria.categoria}</p>
                             <p className="text-xs text-muted-foreground">
                               {catItems} {catItems === 1 ? 'item' : 'items'}
+                              {catDonado > 0 && ` · 🎁 ${formatMonto(catDonado)} donado`}
                             </p>
                           </div>
                         </div>
@@ -373,13 +385,13 @@ const PresupuestoDashboard: React.FC<PresupuestoDashboardProps> = ({
                     </p>
                   </div>
                 </>
-              ) : dashboard.items_comprados > 0 && dashboard.items_comprados >= totalItems ? (
+              ) : dashboard.items_comprados + itemsDonados > 0 && dashboard.items_comprados + itemsDonados >= totalItems ? (
                 <>
                   <CheckCircle2 className="h-6 w-6 text-green-500" />
                   <div>
                     <p className="font-medium text-green-700">Compras completadas</p>
                     <p className="text-sm text-muted-foreground">
-                      Todos los items han sido comprados
+                      {itemsDonados > 0 ? 'Todos los ítems se compraron o se recibieron donados' : 'Todos los items han sido comprados'}
                     </p>
                   </div>
                 </>

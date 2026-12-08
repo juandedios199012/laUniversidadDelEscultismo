@@ -3,6 +3,7 @@
  * catálogo configurable (Configuración > Orígenes de ingreso); cada uno
  * trae su comportamiento: ingreso, préstamo de una persona o adelanto de
  * tesorería. Se guarda en el libro de Finanzas del grupo.
+ * Un ingreso que no se devuelve puede marcarse CON DESTINO (fondo restringido).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Paperclip } from 'lucide-react';
@@ -33,6 +34,7 @@ import {
   type OrigenIngreso,
 } from '@/services/finanzasActividadService';
 import { getFechaActual } from '@/utils/dateUtils';
+import DestinoFondoCampos, { DESTINO_VACIO, validarDestino, type DestinoValor } from './DestinoFondoCampos';
 
 interface Props {
   open: boolean;
@@ -57,6 +59,7 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
   const [numeroOperacion, setNumeroOperacion] = useState('');
   const [notas, setNotas] = useState('');
   const [archivo, setArchivo] = useState<File | null>(null);
+  const [destino, setDestino] = useState<DestinoValor>(DESTINO_VACIO);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [guardando, setGuardando] = useState(false);
   const archivoRef = useRef<HTMLInputElement>(null);
@@ -73,6 +76,7 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
     setNumeroOperacion('');
     setNotas('');
     setArchivo(null);
+    setDestino(DESTINO_VACIO);
     setErrores({});
     setCargandoOrigenes(true);
     OrigenesIngresoService.listar(true)
@@ -87,6 +91,7 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
   const origen = origenes.find((o) => o.id === origenId);
   const esPrestamo = origen?.comportamiento === 'PRESTAMO_PERSONA';
   const esAdelanto = origen?.comportamiento === 'ADELANTO_TESORERIA';
+  const esIngreso = origen?.comportamiento === 'INGRESO';
 
   const validar = () => {
     const e: Record<string, string> = {};
@@ -96,6 +101,8 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
     if (!fecha) e.fecha = 'Indica la fecha';
     if (esPrestamo && contraparte.trim().length < 2) e.contraparte = 'Indica quién presta el dinero';
     if (archivo && archivo.size > MAX_ARCHIVO) e.archivo = 'El comprobante no puede superar 10 MB';
+    const errorDestino = esIngreso ? validarDestino(destino) : null;
+    if (errorDestino) e.destino = errorDestino;
     setErrores(e);
     return Object.keys(e).length === 0;
   };
@@ -110,7 +117,7 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
         const subida = await ActividadesExteriorService.subirArchivo(actividadId, archivo, 'comprobante');
         comprobante = { url: subida.url, nombre: subida.nombre };
       }
-      await FinanzasActividadService.registrarFondo(actividadId, {
+      const transaccionId = await FinanzasActividadService.registrarFondo(actividadId, {
         origen_id: origen.id,
         monto: Number(monto),
         fecha,
@@ -125,6 +132,14 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
         comprobante_nombre: comprobante?.nombre,
       });
       toast.success(`${origen.descripcion} registrado: S/ ${Number(monto).toFixed(2)}`);
+      if (esIngreso && destino.conDestino) {
+        try {
+          await FinanzasActividadService.definirDestino(transaccionId, destino.destino.trim(), destino.rubroId);
+        } catch (err) {
+          // El ingreso ya quedó registrado: el destino se puede definir luego desde la lista
+          toast.warning(`${(err as Error).message}. Defínelo desde la lista de ingresos.`);
+        }
+      }
       onOpenChange(false);
       onSuccess();
     } catch (err) {
@@ -262,6 +277,10 @@ const RegistrarFondoDialog: React.FC<Props> = ({ open, onOpenChange, actividadId
               <Input id="fondo-concepto" maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)}
                 placeholder={origen?.descripcion ?? ''} />
             </div>
+
+            {esIngreso && (
+              <DestinoFondoCampos valor={destino} onChange={setDestino} error={errores.destino} idBase="fondo-destino" />
+            )}
 
             <div className="space-y-1">
               <Label htmlFor="fondo-notas">Notas (opcional)</Label>

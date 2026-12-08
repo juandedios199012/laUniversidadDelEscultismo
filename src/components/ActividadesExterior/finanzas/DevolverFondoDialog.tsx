@@ -1,6 +1,6 @@
 /**
  * Devolver (total o parcialmente) un adelanto de tesorería o un préstamo
- * con el dinero de la caja de la actividad.
+ * con el dinero de la caja de la actividad. Pide el comprobante (opcional).
  */
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
@@ -19,10 +19,13 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { METODOS_PAGO, type MetodoPago } from '@/services/finanzasService';
 import { FinanzasActividadService, type FondoActividad } from '@/services/finanzasActividadService';
+import { ActividadesExteriorService } from '@/services/actividadesExteriorService';
+import ComprobanteOpcional, { validarComprobante } from './ComprobanteOpcional';
 import { getFechaActual } from '@/utils/dateUtils';
 import { formatMonto } from '@/utils/formatoMoneda';
 
 interface Props {
+  actividadId: string;
   fondo: FondoActividad | null;
   /** Saldo actual de la caja: sugiere cuánto se puede devolver. */
   saldoCaja: number;
@@ -30,12 +33,13 @@ interface Props {
   onSuccess: () => void;
 }
 
-const DevolverFondoDialog: React.FC<Props> = ({ fondo, saldoCaja, onOpenChange, onSuccess }) => {
+const DevolverFondoDialog: React.FC<Props> = ({ actividadId, fondo, saldoCaja, onOpenChange, onSuccess }) => {
   const pendiente = fondo?.prestamo?.saldo_pendiente ?? 0;
   const [monto, setMonto] = useState('');
   const [fecha, setFecha] = useState(getFechaActual());
   const [metodo, setMetodo] = useState<MetodoPago>('EFECTIVO');
   const [notas, setNotas] = useState('');
+  const [archivo, setArchivo] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -47,6 +51,7 @@ const DevolverFondoDialog: React.FC<Props> = ({ fondo, saldoCaja, onOpenChange, 
     setFecha(getFechaActual());
     setMetodo('EFECTIVO');
     setNotas('');
+    setArchivo(null);
     setError(null);
   }, [fondo, pendiente, saldoCaja]);
 
@@ -58,13 +63,20 @@ const DevolverFondoDialog: React.FC<Props> = ({ fondo, saldoCaja, onOpenChange, 
     if (!fondo?.prestamo) return;
     if (!Number.isFinite(n) || n <= 0) return setError('Ingresa un monto mayor que 0');
     if (n > pendiente) return setError(`No puede superar lo que falta devolver (${formatMonto(pendiente)})`);
+    const errorArchivo = validarComprobante(archivo);
+    if (errorArchivo) return setError(errorArchivo);
     setGuardando(true);
     try {
+      const comprobante = archivo
+        ? await ActividadesExteriorService.subirArchivo(actividadId, archivo, 'comprobante')
+        : null;
       await FinanzasActividadService.devolverFondo(fondo.prestamo.id, {
         monto: n,
         fecha,
         metodo_pago: metodo,
         notas: notas.trim() || undefined,
+        comprobante_url: comprobante?.url,
+        comprobante_nombre: comprobante?.nombre,
       });
       toast.success(`Devolución registrada: ${formatMonto(n)}`);
       onOpenChange(false);
@@ -131,6 +143,13 @@ const DevolverFondoDialog: React.FC<Props> = ({ fondo, saldoCaja, onOpenChange, 
               <Label htmlFor="devolucion-notas">Notas (opcional)</Label>
               <Input id="devolucion-notas" maxLength={500} value={notas} onChange={(e) => setNotas(e.target.value)} />
             </div>
+
+            <ComprobanteOpcional
+              id="devolucion-archivo"
+              archivo={archivo}
+              onChange={(f) => { setArchivo(f); setError(null); }}
+              ayuda="Voucher de la transferencia o recibo firmado por quien recibe."
+            />
 
             {error && <p id="devolucion-error" role="alert" className="text-sm text-red-600">{error}</p>}
           </div>

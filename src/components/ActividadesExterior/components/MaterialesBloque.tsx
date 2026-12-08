@@ -66,6 +66,7 @@ import {
 import { CategoriasItemService, opcionesConActual, type CategoriaItem } from '@/services/rubrosService';
 import { costoItem, requierePrecio } from '@/utils/modalidadesObtencion';
 import { ModalidadesService, modalidadDe, type Modalidad } from '@/services/modalidadesService';
+import RegistrarCompraItemDialog from '../dialogs/RegistrarCompraItemDialog';
 
 // Schema de validación
 const materialSchema = z.object({
@@ -104,6 +105,8 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
   const [editingData, setEditingData] = useState<Partial<MaterialFormData>>({});
   // Categorías configurables (Configuración > Categorías de Ítems > Materiales)
   const [categorias, setCategorias] = useState<CategoriaItem[]>([]);
+  // Compra: como en Menú y Logística, pide precio real y comprobante (opcional)
+  const [materialParaCompra, setMaterialParaCompra] = useState<MaterialBloque | null>(null);
 
   useEffect(() => {
     CategoriasItemService.listar('MATERIAL')
@@ -231,10 +234,14 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
     setEditingData({});
   };
 
-  // Cambiar estado
-  const handleCambiarEstado = async (materialId: string, nuevoEstado: string) => {
+  // Cambiar estado. Pasar a COMPRADO algo que se paga abre el registro de la compra.
+  const handleCambiarEstado = async (material: MaterialBloque, nuevoEstado: string) => {
+    if (nuevoEstado === 'COMPRADO' && requierePrecio(cobroDe(material.fuente))) {
+      setMaterialParaCompra(material);
+      return;
+    }
     try {
-      await ActividadesExteriorService.actualizarMaterialBloque(materialId, {
+      await ActividadesExteriorService.actualizarMaterialBloque(material.id, {
         estado: nuevoEstado as EstadoMaterial,
       });
       toast.success('Estado actualizado');
@@ -395,7 +402,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
                     ) : (
                       <Select
                         value={material.estado}
-                        onValueChange={(v) => handleCambiarEstado(material.id, v)}
+                        onValueChange={(v) => handleCambiarEstado(material, v)}
                       >
                         <SelectTrigger className="h-8 w-[100px]">
                           <SelectValue />
@@ -705,6 +712,26 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
           </Form>
         </DialogContent>
       </Dialog>
+
+      <RegistrarCompraItemDialog
+        open={!!materialParaCompra}
+        onOpenChange={(open) => { if (!open) setMaterialParaCompra(null); }}
+        item={materialParaCompra ? {
+          id: materialParaCompra.id,
+          nombre: materialParaCompra.nombre,
+          unidad: materialParaCompra.unidad,
+          cantidad: materialParaCompra.cantidad,
+          precio_unitario: materialParaCompra.precio_unitario,
+          subtotal: materialParaCompra.subtotal,
+          proveedor: materialParaCompra.proveedor,
+        } : null}
+        tipoItem="material"
+        actividadId={materialParaCompra?.actividad_id ?? ''}
+        onSuccess={() => {
+          setMaterialParaCompra(null);
+          cargarMateriales();
+        }}
+      />
     </div>
   );
 };

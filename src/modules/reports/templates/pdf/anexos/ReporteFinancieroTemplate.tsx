@@ -175,6 +175,21 @@ const COLS_PENDIENTES: Columna[] = [
   { label: 'Estimado', width: '15%', align: 'right' },
 ];
 
+const COLS_DONACION_GASTOS: Columna[] = [
+  { label: 'Fecha', width: '18%' },
+  { label: 'Gasto financiado', width: '57%' },
+  { label: 'Monto aplicado', width: '25%', align: 'right' },
+];
+
+const COLS_APORTES: Columna[] = [
+  { label: 'Ítem', width: '26%' },
+  { label: 'Sección', width: '20%' },
+  { label: 'Aportante', width: '18%' },
+  { label: 'Modalidad', width: '14%' },
+  { label: 'Cant.', width: '10%', align: 'right' },
+  { label: 'Valor ref.', width: '12%', align: 'right' },
+];
+
 const cantidad = (item: ReporteFinancieroItem) =>
   `${Number(item.cantidad || 0)}${item.unidad ? ` ${item.unidad}` : ''}`;
 
@@ -191,7 +206,9 @@ export const ReporteFinancieroTemplate: React.FC<ReporteFinancieroTemplateProps>
   const devoluciones = data.devoluciones ?? 0;
   const porDevolver = data.porDevolver ?? 0;
   // Mismo cálculo que la caja de la actividad (api_obtener_caja_actividad)
-  const saldo = data.recaudado + capital - data.totalGastado - devoluciones;
+  const ajustesArqueo = data.ajustesArqueo ?? 0;
+  const saldo = data.recaudado + capital - data.totalGastado - devoluciones + ajustesArqueo;
+  const liq = data.liquidacion;
   const saldoProyectado = saldo - data.totalPendienteCompra;
 
   const colorSigno = (valor: number) => (valor >= 0 ? colors.success : colors.error);
@@ -249,6 +266,11 @@ export const ReporteFinancieroTemplate: React.FC<ReporteFinancieroTemplateProps>
         </View>
         <View style={anexoStyles.table}>
           {devoluciones > 0 && filaResumen('Devuelto de adelantos y préstamos', formatMonto(devoluciones))}
+          {ajustesArqueo !== 0 && filaResumen(
+            ajustesArqueo > 0 ? 'Sobrante de arqueo (suma al saldo)' : 'Faltante de arqueo (resta del saldo)',
+            formatMonto(Math.abs(ajustesArqueo)),
+            { color: colorSigno(ajustesArqueo) },
+          )}
           {filaResumen(
             saldo >= 0 ? 'SALDO A FAVOR (Ingresos - Gastos - Devoluciones)' : 'SALDO EN CONTRA (Ingresos - Gastos - Devoluciones)',
             formatMonto(Math.abs(saldo)),
@@ -264,6 +286,16 @@ export const ReporteFinancieroTemplate: React.FC<ReporteFinancieroTemplateProps>
             { color: colorSigno(saldoProyectado), ultima: true },
           )}
         </View>
+        {liq && (
+          <Text style={{ fontSize: 8, marginTop: 4 }}>
+            {`Actividad liquidada el ${liq.fecha}${liq.por ? ` por ${liq.por}` : ''}. Arqueo: contado ${formatMonto(liq.saldoContado)} `
+              + `frente a ${formatMonto(liq.saldoSistema)} del sistema (`
+              + (liq.diferencia === 0 ? 'cuadra' : `${liq.diferencia > 0 ? 'sobrante' : 'faltante'} de ${formatMonto(Math.abs(liq.diferencia))}`)
+              + ').'
+              + (liq.observacion ? ` Observación: ${liq.observacion}.` : '')
+              + (liq.destinoSaldo ? ` Destino del saldo: ${liq.destinoSaldo}.` : '')}
+          </Text>
+        )}
 
         {/* Egresos por categoría */}
         <Text style={anexoStyles.sectionBanner} minPresenceAhead={70}>EGRESOS POR CATEGORÍA</Text>
@@ -343,6 +375,73 @@ export const ReporteFinancieroTemplate: React.FC<ReporteFinancieroTemplateProps>
           ])}
           total={['TOTAL', '', '', '', '', formatMonto(sumar(data.comprasDirectas, (c) => c.monto))]}
         />
+
+        {/* Costo real: desembolso + aportes en especie (cuenta de memoria, no mueve la caja) */}
+        {data.costoReal && (
+          <>
+            <Text style={anexoStyles.sectionBanner} minPresenceAhead={70}>COSTO REAL DE LA ACTIVIDAD</Text>
+            <View style={anexoStyles.table}>
+              {filaResumen('Desembolso (gastos pagados con la caja)', formatMonto(data.costoReal.desembolso))}
+              {filaResumen('Aportes en especie valorizados (donados o prestados)', formatMonto(data.costoReal.especie))}
+              {filaResumen('COSTO REAL', formatMonto(data.costoReal.total), {
+                destacado: true, ultima: data.costoReal.porParticipante === null,
+              })}
+              {data.costoReal.porParticipante !== null && filaResumen(
+                `Costo real por participante (${data.costoReal.participantes})`,
+                formatMonto(data.costoReal.porParticipante),
+                { ultima: true },
+              )}
+            </View>
+            {data.costoReal.sinValorizar > 0 && (
+              <Text style={tablaStyles.vacio}>
+                {data.costoReal.sinValorizar} aporte(s) sin valorizar: el costo real está subestimado.
+              </Text>
+            )}
+          </>
+        )}
+
+        {/* Donaciones con destino: rendición al donante */}
+        {(data.donacionesConDestino ?? []).map((d, i) => (
+          <React.Fragment key={`donacion-${i}`}>
+            <Text style={anexoStyles.sectionBanner} minPresenceAhead={70}>
+              {`DONACIÓN CON DESTINO: ${d.concepto}${d.donante ? ` (${d.donante})` : ''}`}
+            </Text>
+            <View style={anexoStyles.table}>
+              {filaResumen('Destino', d.destino)}
+              {filaResumen('Recibido', formatMonto(d.monto))}
+              {filaResumen('Aplicado a gastos', formatMonto(d.aplicado))}
+              {filaResumen('Por aplicar', formatMonto(d.porAplicar), {
+                color: d.porAplicar > 0 ? colors.warning : colors.dark, ultima: true,
+              })}
+            </View>
+            <Tabla
+              columnas={COLS_DONACION_GASTOS}
+              vacio="Aún no se aplicaron gastos a esta donación"
+              filas={d.gastos.map((g) => [g.fecha, g.concepto, formatMonto(g.monto)])}
+              total={['', 'TOTAL APLICADO', formatMonto(sumar(d.gastos, (g) => g.monto))]}
+            />
+          </React.Fragment>
+        ))}
+
+        {/* Aportes en especie */}
+        {(data.aportesEspecie ?? []).length > 0 && (
+          <>
+            <Text style={anexoStyles.sectionBanner} minPresenceAhead={70}>APORTES EN ESPECIE (NO MOVIERON LA CAJA)</Text>
+            <Tabla
+              columnas={COLS_APORTES}
+              vacio=""
+              filas={data.aportesEspecie!.map((a) => [
+                a.concepto,
+                a.seccion,
+                a.aportante || '—',
+                a.modalidad,
+                a.cantidad,
+                a.valorTotal !== null ? formatMonto(a.valorTotal) : 'Sin valorizar',
+              ])}
+              total={['TOTAL', '', '', '', '', formatMonto(sumar(data.aportesEspecie!, (a) => a.valorTotal ?? 0))]}
+            />
+          </>
+        )}
 
         {/* Pendientes */}
         {data.itemsPendientes.length > 0 && (

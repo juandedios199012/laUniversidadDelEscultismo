@@ -56,7 +56,7 @@ const guardar = (d: DatosGuardar) => {
 const ModalidadesAireLibre: React.FC = () => (
   <CatalogoSimpleConfig
     titulo="Modalidades"
-    descripcion="Cómo se consigue un ítem de Logística o Materiales. La forma de cobro define su costo en el presupuesto (Sin costo = no suma). El cobro por día es exclusivo de Alquiler."
+    descripcion="Cómo se consigue un ítem de Logística o Materiales. La forma de cobro define su costo en el presupuesto: Sin costo (propio) y Aporte de terceros no suman; los aportes de terceros se valorizan en el costo real de la actividad. El cobro por día es exclusivo de Alquiler."
     Icono={Handshake}
     nombreItem="modalidad"
     femenino

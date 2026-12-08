@@ -462,7 +462,8 @@ export interface DashboardInventario {
 
 // ============= INTERFACES INGREDIENTES MENÚ =============
 
-export type EstadoCompraIngrediente = 'PENDIENTE' | 'COTIZADO' | 'COMPRADO' | 'RECIBIDO';
+/** DONADO: recibido como donación; no entra a la caja, suma al costo real (205). */
+export type EstadoCompraIngrediente = 'PENDIENTE' | 'COTIZADO' | 'COMPRADO' | 'RECIBIDO' | 'DONADO';
 
 export interface IngredienteMenu {
   id: string;
@@ -582,6 +583,10 @@ export interface DashboardPresupuesto {
   sobrecosto: number;
   items_pendientes: number;
   items_comprados: number;
+  /** Ingredientes recibidos como donación (206): conseguidos sin pagar. */
+  items_donados?: number;
+  /** Estimado de lo donado: no se paga y no es ahorro. */
+  total_donado?: number;
   total_items: number;
   total_vouchers: number;
   porcentaje_avance: number;
@@ -599,8 +604,11 @@ export interface DashboardPresupuestoCategoria {
   items_count?: number;
   items_comprados?: number;
   items_pendientes?: number;
+  items_donados?: number;
   total_estimado?: number;
   total_real?: number;
+  total_donado?: number;
+  /** Real − (estimado − donado). */
   diferencia?: number;
   vouchers?: number;
   porcentaje_avance?: number;
@@ -770,6 +778,18 @@ export interface PagoParticipante {
   /** ADMIN · PORTAL (lo registró el padre) · HISTORICO (total previo al historial) · AJUSTE */
   origen: 'ADMIN' | 'PORTAL' | 'HISTORICO' | 'AJUSTE';
   created_at: string;
+}
+
+export interface CompraAnulada {
+  id: string;
+  concepto: string;
+  monto_total: number;
+  fecha_compra: string | null;
+  proveedor: string | null;
+  comprobante_url: string | null;
+  motivo: string;
+  anulado_por_nombre: string | null;
+  anulado_at: string;
 }
 
 export interface CompraActividad {
@@ -1008,6 +1028,7 @@ export const ESTADOS_COMPRA_INGREDIENTE = [
   { value: 'COTIZADO', label: 'Cotizado', color: 'blue', emoji: '📋' },
   { value: 'COMPRADO', label: 'Comprado', color: 'green', emoji: '✅' },
   { value: 'RECIBIDO', label: 'Recibido', color: 'emerald', emoji: '📦' },
+  { value: 'DONADO', label: 'Donado', color: 'violet', emoji: '🎁' },
 ];
 
 export const ESTADOS_MATERIAL = [
@@ -2030,26 +2051,6 @@ export class ActividadesExteriorService {
   }
 
   /**
-   * Lista compras de una actividad con totales
-   */
-  static async listarCompras(actividadId: string): Promise<{
-    compras: CompraActividad[];
-    totales: { total_compras: number; cantidad_compras: number };
-  }> {
-    const { data, error } = await supabase.rpc('api_listar_compras', {
-      p_actividad_id: actividadId,
-    });
-
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al listar compras');
-
-    return {
-      compras: data.data || [],
-      totales: data.totales || { total_compras: 0, cantidad_compras: 0 },
-    };
-  }
-
-  /**
    * Actualiza una compra existente
    */
   static async actualizarCompra(
@@ -2068,30 +2069,31 @@ export class ActividadesExteriorService {
   }
 
   /**
-   * Elimina una compra
+   * Anula una compra (los gastos no se borran): queda archivada con el
+   * motivo, quién y cuándo, y sale de la caja. El comprobante se conserva.
+   * Requiere el permiso aprobar_gastos.
    */
-  static async eliminarCompra(compraId: string): Promise<{ comprobante_url?: string }> {
-    const { data, error } = await supabase.rpc('api_eliminar_compra', {
+  static async anularCompra(compraId: string, motivo: string): Promise<void> {
+    const { data, error } = await supabase.rpc('api_anular_compra', {
       p_compra_id: compraId,
+      p_motivo: motivo,
     });
 
     if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al eliminar compra');
+    if (!data?.success) throw new Error(data?.error || 'No se pudo anular la compra');
+  }
 
-    // Eliminar comprobante del storage si existe
-    if (data.comprobante_url) {
-      try {
-        const urlPath = new URL(data.comprobante_url).pathname;
-        const storagePath = urlPath.split('/finanzas/')[1];
-        if (storagePath) {
-          await supabase.storage.from('finanzas').remove([storagePath]);
-        }
-      } catch (e) {
-        console.warn('Error eliminando comprobante de storage:', e);
-      }
-    }
+  /**
+   * Compras anuladas de la actividad (más reciente primero)
+   */
+  static async listarComprasAnuladas(actividadId: string): Promise<CompraAnulada[]> {
+    const { data, error } = await supabase.rpc('api_listar_compras_anuladas', {
+      p_actividad_id: actividadId,
+    });
 
-    return { comprobante_url: data.comprobante_url };
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || 'No se pudieron cargar las compras anuladas');
+    return data.data || [];
   }
 
   /**

@@ -519,15 +519,19 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
                               {!readonly && (
                                 <TableCell>
                                   <div className="flex gap-1">
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-7 w-7"
-                                      title="Registrar precio real"
-                                      onClick={() => setItemParaCompra(item)}
-                                    >
-                                      <Receipt className="h-3.5 w-3.5" />
-                                    </Button>
+                                    {/* Solo lo que se paga: lo propio y los aportes de terceros no tienen compra */}
+                                    {requierePrecio(cobroDe(item.tipo_costo)) && (
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-7 w-7"
+                                        title="Registrar compra (precio real y comprobante)"
+                                        aria-label={`Registrar compra de ${item.nombre}`}
+                                        onClick={() => setItemParaCompra(item)}
+                                      >
+                                        <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </Button>
+                                    )}
                                     <Button
                                       variant="ghost"
                                       size="icon"

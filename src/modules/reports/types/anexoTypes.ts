@@ -123,6 +123,37 @@ export interface ReporteFinancieroCompra {
   monto: number;
 }
 
+/** Donación con destino y los gastos que financió (rendición al donante). */
+export interface ReporteFinancieroDonacionDestino {
+  concepto: string;
+  donante?: string;
+  destino: string;
+  monto: number;
+  aplicado: number;
+  porAplicar: number;
+  gastos: { fecha: string; concepto: string; monto: number }[];
+}
+
+/** Aporte en especie de terceros valorizado (no movió la caja). */
+export interface ReporteFinancieroAporte {
+  concepto: string;
+  seccion: string;
+  aportante?: string;
+  modalidad: string;
+  cantidad: string;
+  valorTotal: number | null;
+}
+
+/** Costo real = desembolso + aportes en especie valorizados. */
+export interface ReporteFinancieroCostoReal {
+  desembolso: number;
+  especie: number;
+  total: number;
+  participantes: number;
+  porParticipante: number | null;
+  sinValorizar: number;
+}
+
 export interface ReporteFinancieroData {
   nombreActividad: string;
   lugar: string;
@@ -141,6 +172,18 @@ export interface ReporteFinancieroData {
   devoluciones?: number;
   /** Adelantos y préstamos que falta devolver. */
   porDevolver?: number;
+  /** Sobrantes (+) y faltantes (−) de arqueo registrados al liquidar (206). */
+  ajustesArqueo?: number;
+  /** Liquidación vigente (acta de cierre), si la actividad está liquidada. */
+  liquidacion?: {
+    fecha: string;
+    por: string | null;
+    saldoSistema: number;
+    saldoContado: number;
+    diferencia: number;
+    observacion: string | null;
+    destinoSaldo: string | null;
+  };
   totalEstimado: number;
   totalGastado: number;
   totalPendienteCompra: number;
@@ -150,4 +193,8 @@ export interface ReporteFinancieroData {
   itemsComprados: ReporteFinancieroItem[];
   comprasDirectas: ReporteFinancieroCompra[];
   itemsPendientes: ReporteFinancieroItem[];
+  /** Sin permiso de caja no se incluyen. */
+  costoReal?: ReporteFinancieroCostoReal;
+  donacionesConDestino?: ReporteFinancieroDonacionDestino[];
+  aportesEspecie?: ReporteFinancieroAporte[];
 }

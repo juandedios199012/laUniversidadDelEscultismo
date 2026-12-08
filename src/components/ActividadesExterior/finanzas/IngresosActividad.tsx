@@ -1,9 +1,11 @@
 /**
  * Ingresos de la actividad: resumen de cuotas (se registran en
  * Participantes) y capital (adelantos, préstamos, donaciones, otros).
+ * Las donaciones con destino muestran cuánto se aplicó a gastos y cuánto
+ * falta (rendición al donante).
  */
 import React, { useState } from 'react';
-import { FileText, Plus, Trash2, Undo2 } from 'lucide-react';
+import { FileText, ListChecks, Plus, Target, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -22,6 +24,8 @@ import type { CajaActividad, FondoActividad } from '@/services/finanzasActividad
 import { FinanzasActividadService } from '@/services/finanzasActividadService';
 import { formatMonto } from '@/utils/formatoMoneda';
 import { formatearFecha } from '@/utils/dateUtils';
+import DestinoFondoDialog from './DestinoFondoDialog';
+import AplicarDonacionDialog from './AplicarDonacionDialog';
 
 interface Props {
   caja: CajaActividad;
@@ -41,6 +45,8 @@ const ESTADO_PRESTAMO: Record<string, { texto: string; clase: string }> = {
 
 const IngresosActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onRegistrar, onDevolver, onCambio }) => {
   const [porEliminar, setPorEliminar] = useState<FondoActividad | null>(null);
+  const [destinoDe, setDestinoDe] = useState<FondoActividad | null>(null);
+  const [gastosDe, setGastosDe] = useState<FondoActividad | null>(null);
   const totalCapital = fondos.reduce((s, f) => s + Number(f.monto), 0);
 
   const eliminar = async () => {
@@ -115,14 +121,45 @@ const IngresosActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onRe
                         <td className="py-2 px-2">
                           <p className="font-medium">{f.concepto}</p>
                           {f.contraparte && <p className="text-xs text-muted-foreground">{f.contraparte}</p>}
+                          {f.destino && (
+                            <div className="mt-1 space-y-0.5">
+                              <Badge variant="outline" className="border-transparent bg-violet-100 text-violet-800 font-normal">
+                                🎯 {f.destino.destino}{f.destino.rubro_nombre ? ` · ${f.destino.rubro_nombre}` : ''}
+                              </Badge>
+                              <p className="text-xs text-muted-foreground tabular-nums">
+                                Aplicado {formatMonto(f.destino.aplicado)}
+                                {f.destino.por_aplicar > 0 ? ` · falta aplicar ${formatMonto(f.destino.por_aplicar)}` : ' · completa'}
+                              </p>
+                            </div>
+                          )}
                         </td>
                         <td className="py-2 px-2 text-right tabular-nums font-medium">{formatMonto(f.monto)}</td>
                         <td className="py-2 px-2">
                           {estado ? (
+                            <>
                             <Badge variant="outline" className={`border-transparent ${estado.clase}`}>
                               {estado.texto}
                               {f.prestamo!.saldo_pendiente > 0 && ` · falta ${formatMonto(f.prestamo!.saldo_pendiente)}`}
                             </Badge>
+                            {tieneDevoluciones && (
+                              <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                                {f.prestamo!.devoluciones.map((d) => (
+                                  <li key={d.id} className="tabular-nums">
+                                    {formatearFecha(d.fecha, { day: '2-digit', month: 'short' })} · {formatMonto(d.monto)}
+                                    {d.comprobante_url && (
+                                      <>
+                                        {' · '}
+                                        <a href={d.comprobante_url} target="_blank" rel="noreferrer" className="underline"
+                                          aria-label={`Comprobante de la devolución del ${formatearFecha(d.fecha)}`}>
+                                          comprobante
+                                        </a>
+                                      </>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            </>
                           ) : (
                             <span className="text-xs text-muted-foreground">No se devuelve</span>
                           )}
@@ -134,6 +171,19 @@ const IngresosActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onRe
                                 <a href={f.comprobante_url} target="_blank" rel="noreferrer" aria-label={`Ver comprobante de ${f.concepto}`}>
                                   <FileText className="h-4 w-4" aria-hidden="true" />
                                 </a>
+                              </Button>
+                            )}
+                            {f.destino && (
+                              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setGastosDe(f)}
+                                aria-label={`Gastos financiados por ${f.concepto}`} title="Gastos financiados">
+                                <ListChecks className="h-4 w-4" aria-hidden="true" />
+                              </Button>
+                            )}
+                            {puedeGestionar && f.comportamiento === 'INGRESO' && (
+                              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDestinoDe(f)}
+                                aria-label={`${f.destino ? 'Cambiar' : 'Definir'} destino de ${f.concepto}`}
+                                title={f.destino ? 'Cambiar destino' : 'Definir destino'}>
+                                <Target className="h-4 w-4" aria-hidden="true" />
                               </Button>
                             )}
                             {puedeDevolver && (
@@ -159,6 +209,14 @@ const IngresosActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onRe
           )}
         </CardContent>
       </Card>
+
+      <DestinoFondoDialog fondo={destinoDe} onOpenChange={(o) => !o && setDestinoDe(null)} onSuccess={onCambio} />
+      <AplicarDonacionDialog
+        fondo={gastosDe}
+        puedeGestionar={puedeGestionar}
+        onOpenChange={(o) => !o && setGastosDe(null)}
+        onSuccess={onCambio}
+      />
 
       <AlertDialog open={!!porEliminar} onOpenChange={(o) => !o && setPorEliminar(null)}>
         <AlertDialogContent>

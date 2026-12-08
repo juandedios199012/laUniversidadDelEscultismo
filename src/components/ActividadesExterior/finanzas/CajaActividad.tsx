@@ -1,9 +1,10 @@
 /**
  * Caja de la actividad: ¿cuánto tengo? Ingresos − gastos − devoluciones,
- * y qué falta devolver (adelantos de tesorería y préstamos).
+ * qué falta devolver (adelantos de tesorería y préstamos) y cuánto del
+ * saldo está comprometido con donaciones con destino.
  */
 import React from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, Undo2, Wallet } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -30,6 +31,7 @@ const CajaActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onDevolv
   const cuotas = ingresos.cuotas_scouts + ingresos.cuotas_externas;
   const avanceCuotas = caja.cuotas_esperadas > 0 ? Math.min(100, (cuotas / caja.cuotas_esperadas) * 100) : 0;
   const pendientes = fondos.filter((f) => f.prestamo && f.prestamo.saldo_pendiente > 0);
+  const { restringido } = caja;
 
   return (
     <div className="space-y-4">
@@ -65,9 +67,25 @@ const CajaActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onDevolv
             {caja.por_devolver.total > 0 && (
               <p className="text-xs text-amber-700">Por devolver: {formatMonto(caja.por_devolver.total)}</p>
             )}
+            {restringido.por_aplicar > 0 && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Comprometido (donaciones con destino): {formatMonto(restringido.por_aplicar)} · libre:{' '}
+                {formatMonto(restringido.disponible_libre)}
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
+
+      {restringido.disponible_libre < 0 && restringido.por_aplicar > 0 && (
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
+          <p>
+            Se usaron {formatMonto(-restringido.disponible_libre)} de donaciones con destino en otros gastos.
+            Aplica a esas donaciones los gastos que financiaron (Ingresos → 🎯) o repón el dinero.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
@@ -86,6 +104,12 @@ const CajaActividad: React.FC<Props> = ({ caja, fondos, puedeGestionar, onDevolv
             <Linea etiqueta="Compras directas" monto={gastos.compras} />
             <Linea etiqueta="Ítems comprados (Menú, Materiales, Logística)" monto={gastos.items} />
             <Linea etiqueta="Devoluciones de adelantos y préstamos" monto={caja.devoluciones} />
+            {!!caja.ajustes_arqueo && (
+              <Linea
+                etiqueta={caja.ajustes_arqueo > 0 ? 'Sobrante de arqueo (suma al saldo)' : 'Faltante de arqueo (resta del saldo)'}
+                monto={Math.abs(caja.ajustes_arqueo)}
+              />
+            )}
             {caja.cuotas_esperadas > 0 && (
               <div className="pt-3 space-y-1">
                 <div className="flex justify-between text-sm">
