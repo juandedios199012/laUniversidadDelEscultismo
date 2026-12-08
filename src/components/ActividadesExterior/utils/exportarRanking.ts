@@ -10,8 +10,7 @@
  */
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
+import { agregarHoja, descargarLibro, nuevoLibro } from '@/modules/reports/services/excelLibro';
 import { agruparRanking, puestosConEmpate, type FilaRanking } from '@/modules/puntajes';
 import type { PuntajeActividad } from '@/services/actividadesExteriorService';
 import type { RankingSubcampo } from '@/services/subcamposService';
@@ -164,34 +163,20 @@ const lastY = (doc: jsPDF) => (doc as unknown as { lastAutoTable: { finalY: numb
 // Excel
 // ---------------------------------------------------------------------------
 
-function estilizarCabecera(hoja: ExcelJS.Worksheet, fila: number) {
-  const r = hoja.getRow(fila);
-  r.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  r.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3B82F6' } };
-}
-
 export async function exportarRankingExcel(d: DatosExportRanking): Promise<void> {
   const ranking = rankingConPuestos(d);
-  const wb = new ExcelJS.Workbook();
+  const encabezado = `${d.actividad.nombre} · ${[fechas(d.actividad), d.actividad.ubicacion].filter(Boolean).join(' · ')}`;
+  const wb = nuevoLibro();
 
-  // Hoja 1: ranking general
-  const hRanking = wb.addWorksheet('Ranking');
-  hRanking.addRow([`Ranking de Patrullas — ${d.actividad.nombre}`]).font = { bold: true, size: 14 };
-  hRanking.addRow([[fechas(d.actividad), d.actividad.ubicacion].filter(Boolean).join(' · ')]);
-  hRanking.addRow([]);
-  hRanking.addRow(['Puesto', 'Patrulla', 'Grupo', 'Juegos jugados', 'Puntos']);
-  estilizarCabecera(hRanking, 4);
-  ranking.forEach((f) => {
-    const r = hRanking.addRow([f.puesto, f.nombre, f.grupo, f.juegos, f.total]);
-    if (f.puesto <= 3) r.font = { bold: true };
-  });
-  hRanking.columns = [{ width: 10 }, { width: 28 }, { width: 34 }, { width: 16 }, { width: 12 }];
+  agregarHoja(wb, 'Ranking', [
+    { titulo: 'Puesto', tipo: 'entero', ancho: 10 }, { titulo: 'Patrulla', ancho: 28 }, { titulo: 'Grupo', ancho: 34 },
+    { titulo: 'Juegos jugados', tipo: 'entero', ancho: 16 }, { titulo: 'Puntos', tipo: 'numero', ancho: 12 },
+  ], ranking.map((f) => [f.puesto, f.nombre, f.grupo, f.juegos, f.total]), { aviso: encabezado });
 
-  // Hoja 2: matriz patrulla × juego (vacío = no jugó)
-  const usados = new Set(d.puntajes.map((p) => p.bloque_id ?? SIN_JUEGO));
-  const columnas = d.juegos.filter((j) => usados.has(j.id));
+  // Matriz patrulla × juego (vacío = no jugó). Incluye juegos con puntaje que
+  // ya no están en el programa y puntajes sin juego.
+  const columnas = d.juegos.filter((j) => d.puntajes.some((p) => (p.bloque_id ?? SIN_JUEGO) === j.id));
   const conocidos = new Set(columnas.map((j) => j.id));
-  // Juegos con puntaje que ya no están en el programa, y puntajes sin juego
   d.puntajes.forEach((p) => {
     const id = p.bloque_id ?? SIN_JUEGO;
     if (!conocidos.has(id)) {
@@ -204,51 +189,28 @@ export async function exportarRankingExcel(d: DatosExportRanking): Promise<void>
     const k = `${p.patrulla_actividad_id}|${p.bloque_id ?? SIN_JUEGO}`;
     celda.set(k, (celda.get(k) ?? 0) + (Number(p.puntaje) || 0));
   });
+  agregarHoja(wb, 'Por juego', [
+    { titulo: 'Puesto', tipo: 'entero', ancho: 10 }, { titulo: 'Patrulla', ancho: 28 }, { titulo: 'Grupo', ancho: 34 },
+    ...columnas.map((j) => ({ titulo: j.nombre, tipo: 'numero' as const, ancho: 16 })), { titulo: 'Total', tipo: 'numero', ancho: 12 },
+  ], ranking.map((f) => [f.puesto, f.nombre, f.grupo, ...columnas.map((j) => celda.get(`${f.id}|${j.id}`) ?? null), f.total]),
+  { aviso: 'Celda vacía = la patrulla no jugó ese juego (distinto de 0).' });
 
-  const hMatriz = wb.addWorksheet('Por juego');
-  hMatriz.addRow(['Puesto', 'Patrulla', 'Grupo', ...columnas.map((j) => j.nombre), 'Total']);
-  estilizarCabecera(hMatriz, 1);
-  ranking.forEach((f) => {
-    hMatriz.addRow([
-      f.puesto, f.nombre, f.grupo,
-      ...columnas.map((j) => celda.get(`${f.id}|${j.id}`) ?? null),
-      f.total,
-    ]);
-  });
-  hMatriz.columns = [{ width: 10 }, { width: 28 }, { width: 34 }, ...columnas.map(() => ({ width: 16 })), { width: 12 }];
-  hMatriz.addRow([]);
-  hMatriz.addRow(['Celda vacía = la patrulla no jugó ese juego (distinto de 0).']).font = { italic: true };
-
-  // Hoja 3: ranking por sub campo
   if (d.subcampos.some((sc) => sc.ranking.length > 0)) {
-    const hSub = wb.addWorksheet('Por sub campo');
-    hSub.addRow(['Sub campo', 'Puesto', 'Patrulla', 'Grupo', 'Puntos']);
-    estilizarCabecera(hSub, 1);
-    d.subcampos.forEach((sc) => {
+    agregarHoja(wb, 'Por sub campo', [
+      { titulo: 'Sub campo', ancho: 22 }, { titulo: 'Puesto', tipo: 'entero', ancho: 10 }, { titulo: 'Patrulla', ancho: 28 },
+      { titulo: 'Grupo', ancho: 34 }, { titulo: 'Puntos', tipo: 'numero', ancho: 12 },
+    ], d.subcampos.flatMap((sc) => {
       const puestos = puestosConEmpate(sc.ranking.map((p) => ({ total: Number(p.puntaje) })));
-      sc.ranking.forEach((p, i) =>
-        hSub.addRow([sc.subcampo_nombre, puestos[i], p.patrulla_nombre, p.grupo_nombre || GRUPO_ANFITRION, Number(p.puntaje)]));
-    });
-    hSub.columns = [{ width: 22 }, { width: 10 }, { width: 28 }, { width: 34 }, { width: 12 }];
+      return sc.ranking.map((p, i) => [sc.subcampo_nombre, puestos[i], p.patrulla_nombre, p.grupo_nombre || GRUPO_ANFITRION, Number(p.puntaje)]);
+    }));
   }
 
-  // Hoja 4: historial de resultados
-  const hHist = wb.addWorksheet('Historial');
-  hHist.addRow(['Juego', 'Patrulla', 'Grupo', 'Puntos', 'Observaciones']);
-  estilizarCabecera(hHist, 1);
-  d.puntajes.forEach((p) =>
-    hHist.addRow([
-      p.bloque_nombre ?? 'Sin juego',
-      p.patrulla_nombre,
-      d.grupoDePatrulla.get(p.patrulla_actividad_id) ?? GRUPO_ANFITRION,
-      Number(p.puntaje),
-      p.observaciones ?? '',
-    ]));
-  hHist.columns = [{ width: 28 }, { width: 28 }, { width: 34 }, { width: 10 }, { width: 40 }];
+  agregarHoja(wb, 'Historial', [
+    { titulo: 'Juego', ancho: 28 }, { titulo: 'Patrulla', ancho: 28 }, { titulo: 'Grupo', ancho: 34 },
+    { titulo: 'Puntos', tipo: 'numero', ancho: 10, total: true }, { titulo: 'Observaciones', ancho: 40 },
+  ], d.puntajes.map((p) => [
+    p.bloque_nombre ?? 'Sin juego', p.patrulla_nombre, d.grupoDePatrulla.get(p.patrulla_actividad_id) ?? GRUPO_ANFITRION, Number(p.puntaje), p.observaciones,
+  ]));
 
-  const buffer = await wb.xlsx.writeBuffer();
-  saveAs(
-    new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-    nombreArchivo(d.actividad.nombre, 'xlsx'),
-  );
+  await descargarLibro(wb, nombreArchivo(d.actividad.nombre, 'xlsx'));
 }

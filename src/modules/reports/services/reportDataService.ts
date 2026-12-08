@@ -16,7 +16,7 @@ import {
   AutorizacionApoderadoReportData,
 } from '../types/reportTypes';
 import { scoutDocumentsService } from '../../../services/scoutDocumentsService';
-import { parseLocalDate } from '../../../lib/utils';
+import { calculateAge } from '../../../lib/utils';
 
 /**
  * Obtiene datos de un Scout específico
@@ -357,24 +357,6 @@ export async function getActivityHistory(
     console.error('Error fetching activity history:', error);
     return [];
   }
-}
-
-/**
- * Calcula la edad a partir de la fecha de nacimiento
- */
-function calculateAge(birthDate: string): number {
-  if (!birthDate) return 0;
-  
-  const today = new Date();
-  const birth = parseLocalDate(birthDate);
-  let age = today.getFullYear() - birth.getFullYear();
-  const monthDiff = today.getMonth() - birth.getMonth();
-
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-    age--;
-  }
-
-  return age;
 }
 
 /**

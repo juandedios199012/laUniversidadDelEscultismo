@@ -198,3 +198,36 @@ export interface ReporteFinancieroData {
   donacionesConDestino?: ReporteFinancieroDonacionDestino[];
   aportesEspecie?: ReporteFinancieroAporte[];
 }
+
+// ============= EXPEDIENTE COMPLETO DE ACTIVIDAD =============
+// Todas las pestañas de una actividad de Aire Libre en un solo PDF.
+// El servicio ya entrega textos listos; la plantilla solo los dibuja.
+
+export interface ExpedienteColumna {
+  label: string;
+  /** Porcentaje del ancho, p. ej. "12%". */
+  width: string;
+  align?: 'left' | 'right' | 'center';
+}
+
+export type ExpedienteBloque =
+  | { tipo: 'campos'; titulo?: string; campos: [string, string][] }
+  | { tipo: 'texto'; titulo: string; texto: string }
+  | { tipo: 'tabla'; titulo?: string; columnas: ExpedienteColumna[]; filas: string[][]; total?: string[]; vacio?: string }
+  | { tipo: 'aviso'; texto: string };
+
+export interface ExpedienteSeccion {
+  /** Nombre de la pestaña, p. ej. "PROGRAMA". */
+  titulo: string;
+  bloques: ExpedienteBloque[];
+}
+
+export interface ExpedienteActividadData {
+  nombreActividad: string;
+  codigo?: string;
+  estado: string;
+  fechas: string;
+  lugar: string;
+  fechaDocumento: string;
+  secciones: ExpedienteSeccion[];
+}

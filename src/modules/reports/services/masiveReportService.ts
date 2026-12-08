@@ -9,7 +9,7 @@ import { supabase } from '../../../lib/supabase';
 import { ScoutReportData, FamiliarReportData } from '../types/reportTypes';
 import scoutDocumentsService from '../../../services/scoutDocumentsService';
 import { DniPersonData } from '../templates/pdf/DniCollectionTemplate';
-import { parseLocalDate } from '../../../lib/utils';
+import { calculateAge } from '../../../lib/utils';
 
 // Constantes
 const MAX_FILE_SIZE_KB = 600;
@@ -20,21 +20,6 @@ export interface DniScoutApoderadoPair {
   scout: DniPersonData;
   apoderado: DniPersonData;
 }
-
-/**
- * Calcula la edad a partir de la fecha de nacimiento
- */
-const calculateAge = (birthDate: string | null | undefined): number => {
-  if (!birthDate) return 0;
-  const birth = parseLocalDate(birthDate);
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const monthDiff = today.getMonth() - birth.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-    age--;
-  }
-  return age;
-};
 
 /**
  * Obtiene todos los scouts activos con sus datos completos para DNGI-03 masivo

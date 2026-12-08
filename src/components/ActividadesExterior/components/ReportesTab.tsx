@@ -34,9 +34,10 @@ import { toast } from 'sonner';
 import { ActividadesExteriorService, ActividadExteriorCompleta, DashboardInventario, DashboardPresupuesto } from '@/services/actividadesExteriorService';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
 import { ANEXOS_AIRE_LIBRE } from '@/modules/reports/services/anexosAireLibreRegistry';
+import { generarExpedienteActividad } from '@/modules/reports/services/expedienteActividadService';
+import { generarExpedienteExcel } from '@/modules/reports/services/expedienteExcelService';
+import { agregarHoja, descargarLibro, nuevoLibro } from '@/modules/reports/services/excelLibro';
 import { ReportStatus } from '@/modules/reports/types/reportTypes';
 import { Aprobador, AprobadoresService } from '@/services/aprobadoresService';
 import {
@@ -163,6 +164,7 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
   const [formatoExport, setFormatoExport] = useState<'pdf' | 'excel'>('pdf');
   const [exportando, setExportando] = useState(false);
   const [generandoAnexoId, setGenerandoAnexoId] = useState<string | null>(null);
+  const [generandoExpediente, setGenerandoExpediente] = useState<'pdf' | 'excel' | null>(null);
   // Anexo 1: destinatario (Aprobador); si hay uno solo se usa directo
   const [aprobadores, setAprobadores] = useState<Aprobador[]>([]);
   const [aprobadorId, setAprobadorId] = useState('');
@@ -202,6 +204,23 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
       console.error('Error cargando datos:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  /** Todas las pestañas de la actividad, con todos sus valores, en PDF o Excel. */
+  const generarExpediente = async (formato: 'pdf' | 'excel') => {
+    setGenerandoExpediente(formato);
+    try {
+      const resultado = formato === 'pdf'
+        ? await generarExpedienteActividad(actividad.id)
+        : await generarExpedienteExcel(actividad.id);
+      if (resultado.status === ReportStatus.SUCCESS) {
+        toast.success(`Expediente completo (${formato === 'pdf' ? 'PDF' : 'Excel'}) generado`);
+      } else {
+        toast.error(resultado.error || 'No se pudo generar el expediente');
+      }
+    } finally {
+      setGenerandoExpediente(null);
     }
   };
 
@@ -477,40 +496,10 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
   };
 
   const exportarExcel = async (datos: any[]) => {
-    const camposInfo = CAMPOS_REPORTE[tipoReporte] || [];
-    const columnas = camposInfo.filter(c => camposSeleccionados.includes(c.id));
-    
-    // Crear workbook con ExcelJS
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet(tipoReporte);
-    
-    // Headers
-    const headers = columnas.map(c => c.label);
-    worksheet.addRow(headers);
-    
-    // Estilizar header
-    worksheet.getRow(1).font = { bold: true };
-    worksheet.getRow(1).fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF3B82F6' }
-    };
-    worksheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    
-    // Agregar datos
-    datos.forEach(row => {
-      worksheet.addRow(columnas.map(c => row[c.id] || '-'));
-    });
-    
-    // Ajustar anchos de columna
-    worksheet.columns.forEach(col => {
-      col.width = 18;
-    });
-    
-    // Generar archivo
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    saveAs(blob, `${actividad.nombre.replace(/[^a-z0-9]/gi, '_')}_${tipoReporte}.xlsx`);
+    const columnas = (CAMPOS_REPORTE[tipoReporte] || []).filter((c) => camposSeleccionados.includes(c.id));
+    const wb = nuevoLibro();
+    agregarHoja(wb, tipoReporte, columnas.map((c) => ({ titulo: c.label, ancho: 18 })), datos.map((row) => columnas.map((c) => row[c.id])));
+    await descargarLibro(wb, `${actividad.nombre.replace(/[^a-z0-9]/gi, '_')}_${tipoReporte}`);
   };
 
   const handleExportar = async () => {
@@ -566,10 +555,32 @@ const ReportesTab: React.FC<ReportesTabProps> = ({
             KPIs de la actividad y exportación de datos
           </p>
         </div>
-        <Button onClick={handleAbrirExport} className="gap-2">
-          <FileDown className="h-4 w-4" />
-          Exportar Datos
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => generarExpediente('pdf')}
+            disabled={generandoExpediente !== null}
+            className="gap-2"
+            title="Todas las pestañas de la actividad con todos sus valores, listo para imprimir"
+          >
+            <Download className="h-4 w-4" />
+            {generandoExpediente === 'pdf' ? 'Generando PDF...' : 'Expediente completo (PDF)'}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => generarExpediente('excel')}
+            disabled={generandoExpediente !== null}
+            className="gap-2"
+            title="Toda la información de la actividad en Excel: una hoja por tema, con filtros y totales"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            {generandoExpediente === 'excel' ? 'Generando Excel...' : 'Expediente completo (Excel)'}
+          </Button>
+          <Button onClick={handleAbrirExport} className="gap-2">
+            <FileDown className="h-4 w-4" />
+            Exportar Datos
+          </Button>
+        </div>
       </div>
 
       {/* KPIs Grid */}

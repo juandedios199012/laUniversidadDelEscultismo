@@ -13,7 +13,7 @@
 
 import { supabase } from '../../../lib/supabase';
 import { ScoutExcelData, FamiliarExcelData } from './excelService';
-import { parseLocalDate } from '../../../lib/utils';
+import { calculateAge } from '../../../lib/utils';
 
 /**
  * Obtiene todos los scouts con sus datos completos para Excel
@@ -214,25 +214,6 @@ export async function getAllScoutsForExcel(options?: {
   } catch (error) {
     console.error('❌ Error en getAllScoutsForExcel:', error);
     throw error;
-  }
-}
-
-/**
- * Calcula la edad a partir de fecha de nacimiento
- */
-function calculateAge(birthDate: string | undefined): number {
-  if (!birthDate) return 0;
-  try {
-    const today = new Date();
-    const birth = parseLocalDate(birthDate);
-    let age = today.getFullYear() - birth.getFullYear();
-    const monthDiff = today.getMonth() - birth.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-      age--;
-    }
-    return age;
-  } catch {
-    return 0;
   }
 }
 
