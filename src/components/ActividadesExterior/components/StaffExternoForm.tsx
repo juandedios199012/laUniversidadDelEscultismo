@@ -19,7 +19,7 @@ import { ParticipantesExternosService, etiquetaGrupo, type GrupoScoutOpcion } fr
 import { ComboboxGrupoScout } from './ComboboxGrupoScout';
 import { CampoError } from './CampoError';
 
-const VACIO: StaffExternoInput = { nombres: '', apellidos: '', celular: '', numero_documento: '', correo: '', grupo_scout_id: '' };
+const VACIO: StaffExternoInput = { nombres: '', apellidos: '', celular: '', numero_documento: '', correo: '', codigo_asociado: '', grupo_scout_id: '' };
 
 interface Props {
   /** Datos ya cargados (al volver desde el paso de rol). */
@@ -103,11 +103,17 @@ export function StaffExternoForm({ valoresIniciales, errorServidor, onVolver, te
             aria-invalid={!!errors.numero_documento} {...register('numero_documento')} />
           <CampoError mensaje={errors.numero_documento?.message} />
         </div>
-        <div className="space-y-1 sm:col-span-2">
+        <div className="space-y-1">
           <Label htmlFor="sx-correo">Correo</Label>
           <Input id="sx-correo" type="email" maxLength={100} placeholder="Opcional"
             aria-invalid={!!errors.correo} {...register('correo')} />
           <CampoError mensaje={errors.correo?.message} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="sx-codigo">Cód. Asociado</Label>
+          <Input id="sx-codigo" maxLength={20} placeholder="Opcional" className="uppercase"
+            aria-invalid={!!errors.codigo_asociado} {...register('codigo_asociado')} />
+          <CampoError mensaje={errors.codigo_asociado?.message} />
         </div>
         <div className="space-y-1 sm:col-span-2">
           <Label htmlFor="sx-grupo">Grupo Scout *</Label>

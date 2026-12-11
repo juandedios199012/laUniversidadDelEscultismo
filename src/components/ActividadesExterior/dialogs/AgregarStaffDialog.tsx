@@ -104,11 +104,17 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
           celular: d.celular,
           numero_documento: d.numero_documento,
           correo: d.correo,
+          codigo_asociado: d.codigo_asociado,
           grupo_scout_id: d.grupo_scout_id,
         };
         setExterno({
           entrada,
-          datos: { ...entrada, numero_documento: d.numero_documento || undefined, correo: d.correo || undefined },
+          datos: {
+            ...entrada,
+            numero_documento: d.numero_documento || undefined,
+            correo: d.correo || undefined,
+            codigo_asociado: d.codigo_asociado || undefined,
+          },
         });
       }
       setPersonaSeleccionada({
@@ -214,6 +220,7 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
             // vacío = borrar el dato opcional
             numero_documento: externo.datos.numero_documento ?? '',
             correo: externo.datos.correo ?? '',
+            codigo_asociado: externo.datos.codigo_asociado ?? '',
           }),
         });
         toast.success(`${personaSeleccionada.nombre} actualizado`);

@@ -842,6 +842,7 @@ export interface DatosStaffExterno {
   celular: string;
   numero_documento?: string;
   correo?: string;
+  codigo_asociado?: string;
   grupo_scout_id: string;
 }
 
@@ -1665,6 +1666,7 @@ export class ActividadesExteriorService {
       celular: string;
       numero_documento?: string;
       correo?: string;
+      codigo_asociado?: string;
       grupo_scout_id: string;
       rol: string;
       responsabilidades?: string;

@@ -52,7 +52,7 @@ export function StaffCard({ actividadId, staff, onCambio }: Props) {
   const filtrados = staff.filter((s) => {
     if (filtroGrupo === PROPIO && s.grupo_scout_id) return false;
     if (filtroGrupo !== TODOS && filtroGrupo !== PROPIO && s.grupo_scout_id !== filtroGrupo) return false;
-    return coincideBusqueda(busqueda, s.nombre, s.grupo_scout_nombre ?? 'grupo propio', nombreRol(s.rol), s.dni);
+    return coincideBusqueda(busqueda, s.nombre, s.grupo_scout_nombre ?? 'grupo propio', nombreRol(s.rol), s.dni, s.codigo_asociado);
   });
 
   const hayFiltro = busqueda.trim() !== '' || filtroGrupo !== TODOS;
@@ -104,7 +104,7 @@ export function StaffCard({ actividadId, staff, onCambio }: Props) {
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Buscar por nombre, apellido, grupo o rol..."
+                    placeholder="Buscar por nombre, apellido, grupo, rol o código..."
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
                     className="pl-10"
@@ -163,6 +163,9 @@ export function StaffCard({ actividadId, staff, onCambio }: Props) {
                     <p className="text-sm text-muted-foreground truncate">
                       {nombreRol(s.rol)}
                       {s.grupo_scout_nombre && ` · ${s.grupo_scout_nombre}`}
+                      {s.codigo_asociado
+                        ? ` · Cód. ${s.codigo_asociado}`
+                        : s.grupo_scout_nombre && <span className="text-amber-600"> · Sin Cód. Asociado</span>}
                     </p>
                     {s.responsabilidades && (
                       <p className="text-xs text-muted-foreground line-clamp-1">{s.responsabilidades}</p>

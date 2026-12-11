@@ -25,6 +25,13 @@ export const normalizarNombre = (valor: string): string =>
 const NOMBRE_REGEX = /^[\p{L}][\p{L}\s'.-]*$/u;
 
 const CODIGO_ASOCIADO_REGEX = /^[A-Z0-9-]{3,20}$/;
+
+/** Cód. Asociado opcional. Se guarda en mayúsculas; vacío → undefined (NULL en BD). */
+const codigoAsociadoSchema = z
+  .string()
+  .transform((v) => v.trim().toUpperCase())
+  .refine((v) => v === '' || CODIGO_ASOCIADO_REGEX.test(v), 'Solo letras, números y guiones (3 a 20)')
+  .transform((v) => v || undefined);
 /**
  * Letras latinas de cualquier idioma: español (á, ñ, ü) y extranjeras
  * (ç, ö, ø, ß, š, ł, ő, ș, ẞ…). Rangos Unicode explícitos —y no \p{L}— para
@@ -74,12 +81,7 @@ export const participanteExternoSchema = z.object({
       .min(EDAD_MIN, `La edad mínima es ${EDAD_MIN}`)
       .max(EDAD_MAX, `La edad máxima es ${EDAD_MAX}`),
   ),
-  // Opcional. Se guarda en mayúsculas; vacío → undefined (NULL en BD).
-  codigo_asociado: z
-    .string()
-    .transform((v) => v.trim().toUpperCase())
-    .refine((v) => v === '' || CODIGO_ASOCIADO_REGEX.test(v), 'Solo letras, números y guiones (3 a 20)')
-    .transform((v) => v || undefined),
+  codigo_asociado: codigoAsociadoSchema,
   // "Contacto Emergencia" = nombre del contacto + Número de Contacto.
   contacto_emergencia: nombreSchema(
     'Contacto de emergencia',
@@ -200,6 +202,7 @@ export const staffExternoSchema = z.object({
     .transform((v) => v.trim().toLowerCase())
     .refine((v) => v === '' || z.string().email().safeParse(v).success, 'Correo inválido')
     .transform((v) => v || undefined),
+  codigo_asociado: codigoAsociadoSchema,
   grupo_scout_id: z.string().min(1, 'Selecciona un Grupo Scout'),
 });
 
