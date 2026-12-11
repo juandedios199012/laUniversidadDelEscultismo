@@ -3081,8 +3081,28 @@ export class ActividadesExteriorService {
       p_patrulla_id: patrullaId,
     });
 
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al eliminar patrulla');
+    if (error) throw new Error('No se pudo eliminar la patrulla');
+    if (!data?.success) {
+      throw Object.assign(new Error(data?.error || 'No se pudo eliminar la patrulla'), { tieneDatos: !!data?.tiene_datos });
+    }
+  }
+
+  /**
+   * Fusiona una patrulla (p. ej. duplicada o mal editada) en otra de la misma
+   * actividad: le pasa integrantes, puntajes, sub campos y pagos, y la borra
+   * (migración 208).
+   */
+  static async fusionarPatrullasActividad(
+    origenId: string,
+    destinoId: string
+  ): Promise<{ scouts: number; externos: number; puntajes: number; pagos: number }> {
+    const { data, error } = await supabase.rpc('api_fusionar_patrullas_actividad', {
+      p_origen_id: origenId,
+      p_destino_id: destinoId,
+    });
+    if (error) throw new Error('No se pudieron fusionar las patrullas');
+    if (!data?.success) throw new Error(data?.error || 'No se pudieron fusionar las patrullas');
+    return { scouts: data.scouts ?? 0, externos: data.externos ?? 0, puntajes: data.puntajes ?? 0, pagos: data.pagos ?? 0 };
   }
 
   /**

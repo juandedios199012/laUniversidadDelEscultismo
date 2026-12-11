@@ -1,6 +1,8 @@
 /**
  * PatrullasTab - Gestión de patrullas por actividad
- * Permite crear, editar, eliminar patrullas e importar desde el sistema
+ * Permite crear, editar, eliminar patrullas e importar desde el sistema.
+ * "Fusionar con…" corrige una patrulla duplicada o mal editada pasando todo
+ * lo suyo (integrantes, puntajes, sub campos, pagos) a la correcta.
  */
 
 import React, { useState, useEffect } from 'react';
@@ -12,7 +14,15 @@ import {
   Trash2,
   MoreHorizontal,
   Trophy,
+  Merge,
 } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -85,6 +95,10 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
   const [showEditarDialog, setShowEditarDialog] = useState(false);
   const [showEliminarDialog, setShowEliminarDialog] = useState(false);
   const [patrullaSeleccionada, setPatrullaSeleccionada] = useState<PatrullaActividad | null>(null);
+  // Fusionar: patrulla a quitar y patrulla que queda
+  const [fusionOrigen, setFusionOrigen] = useState<PatrullaActividad | null>(null);
+  const [fusionDestinoId, setFusionDestinoId] = useState('');
+  const [fusionando, setFusionando] = useState(false);
   
   // Form state
   const [formData, setFormData] = useState<NuevaPatrullaActividad>({
@@ -159,9 +173,16 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
       setShowEliminarDialog(false);
       setPatrullaSeleccionada(null);
       onRefresh();
-    } catch (error) {
-      console.error('Error eliminando patrulla:', error);
-      toast.error('Error al eliminar patrulla');
+    } catch (error: any) {
+      const patrulla = patrullaSeleccionada;
+      setShowEliminarDialog(false);
+      toast.error(error?.message || 'Error al eliminar patrulla', {
+        duration: 10000,
+        // Tiene datos: ofrecer fusionarla con la patrulla correcta
+        ...(error?.tieneDatos && puedeEditar('actividades_exterior') && compatibles(patrulla).length > 0 && {
+          action: { label: 'Fusionar con…', onClick: () => openFusionDialog(patrulla) },
+        }),
+      });
     } finally {
       setGuardando(false);
     }
@@ -196,6 +217,40 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
       icono: patrulla.icono,
     });
     setShowEditarDialog(true);
+  };
+
+  /** Patrullas con las que se puede fusionar (mismo grupo de origen). */
+  const compatibles = (p: PatrullaActividad | null) =>
+    p ? patrullas.filter((x) => x.id !== p.id && (x.grupo_scout_id ?? null) === (p.grupo_scout_id ?? null)) : [];
+
+  const openFusionDialog = (patrulla: PatrullaActividad) => {
+    setFusionOrigen(patrulla);
+    setFusionDestinoId('');
+  };
+
+  const handleFusionar = async () => {
+    if (!fusionOrigen || !fusionDestinoId) return;
+    const destino = patrullas.find((p) => p.id === fusionDestinoId);
+    try {
+      setFusionando(true);
+      const r = await ActividadesExteriorService.fusionarPatrullasActividad(fusionOrigen.id, fusionDestinoId);
+      const movidos = [
+        r.scouts > 0 && `${r.scouts} scout(s)`,
+        r.externos > 0 && `${r.externos} externo(s)`,
+        r.puntajes > 0 && `${r.puntajes} puntaje(s)`,
+        r.pagos > 0 && `${r.pagos} pago(s)`,
+      ].filter(Boolean);
+      toast.success(
+        `"${fusionOrigen.nombre}" se fusionó en "${destino?.nombre ?? ''}"` +
+          (movidos.length > 0 ? ` · se pasaron ${movidos.join(', ')}` : ''),
+      );
+      setFusionOrigen(null);
+      onRefresh();
+    } catch (error: any) {
+      toast.error(error?.message || 'No se pudieron fusionar las patrullas', { duration: 10000 });
+    } finally {
+      setFusionando(false);
+    }
   };
 
   const openEliminarDialog = (patrulla: PatrullaActividad) => {
@@ -323,6 +378,12 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
                             <DropdownMenuItem onClick={() => openEditarDialog(patrulla)}>
                               <Edit className="mr-2 h-4 w-4" />
                               Editar
+                            </DropdownMenuItem>
+                          )}
+                          {puedeEditar('actividades_exterior') && compatibles(patrulla).length > 0 && (
+                            <DropdownMenuItem onClick={() => openFusionDialog(patrulla)}>
+                              <Merge className="mr-2 h-4 w-4" />
+                              Fusionar con…
                             </DropdownMenuItem>
                           )}
                           {puedeEliminar('actividades_exterior') && (
@@ -475,7 +536,8 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
             <AlertDialogTitle>¿Eliminar patrulla?</AlertDialogTitle>
             <AlertDialogDescription>
               Esta acción eliminará la patrulla "{patrullaSeleccionada?.nombre}".
-              Los participantes asignados quedarán sin patrulla.
+              Solo se puede eliminar si no tiene integrantes, puntajes ni pagos; si los tiene,
+              usa "Fusionar con…" para pasarlos a la patrulla correcta.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -489,6 +551,62 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Dialog Fusionar */}
+      <Dialog open={!!fusionOrigen} onOpenChange={(abierto) => !abierto && setFusionOrigen(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Merge className="h-5 w-5" />
+              Fusionar patrulla
+            </DialogTitle>
+            <DialogDescription>
+              Todo lo de "{fusionOrigen?.nombre}" (integrantes, puntajes, sub campos y pagos) pasará a la
+              patrulla que elijas, y "{fusionOrigen?.nombre}" se eliminará. Úsalo para quitar una patrulla
+              duplicada o que quedó mal tras una edición.
+            </DialogDescription>
+          </DialogHeader>
+
+          {fusionOrigen && (() => {
+            const est = estadisticas.get(fusionOrigen.id);
+            return (
+              <p className="text-sm rounded-md bg-muted/50 p-3">
+                <span className="font-medium">{fusionOrigen.icono} {fusionOrigen.nombre}</span>
+                {' · '}{est?.cantidad_participantes ?? fusionOrigen.cantidad_participantes ?? 0} integrante(s)
+                {' · '}{est?.puntaje_total ?? 0} pts
+              </p>
+            );
+          })()}
+
+          <div className="space-y-2">
+            <Label htmlFor="fusion-destino">Pasar todo a</Label>
+            <Select value={fusionDestinoId} onValueChange={setFusionDestinoId}>
+              <SelectTrigger id="fusion-destino">
+                <SelectValue placeholder="Elige la patrulla correcta" />
+              </SelectTrigger>
+              <SelectContent>
+                {compatibles(fusionOrigen).map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.icono} {p.nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Si las dos tienen puntaje en el mismo juego, se te pedirá corregirlo antes en Puntajes.
+            </p>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFusionOrigen(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleFusionar} disabled={!fusionDestinoId || fusionando}>
+              {fusionando ? 'Fusionando...' : 'Fusionar y eliminar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
