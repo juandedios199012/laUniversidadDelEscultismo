@@ -219,9 +219,22 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
     setShowEditarDialog(true);
   };
 
+  // El grupo de origen viene en las estadísticas (ranking); la lista de la actividad no lo trae
+  const grupoIdDe = (p: PatrullaActividad) => estadisticas.get(p.id)?.grupo_scout_id ?? p.grupo_scout_id ?? null;
+  const grupoNombreDe = (p: PatrullaActividad) => estadisticas.get(p.id)?.grupo_nombre ?? p.grupo_nombre ?? null;
+  /** Ej.: "Halcones · Lima 12 · 5 integrantes · 30 pts", para distinguir homónimas. */
+  const describirPatrulla = (p: PatrullaActividad) => {
+    const est = estadisticas.get(p.id);
+    return [
+      grupoNombreDe(p) ?? 'Grupo propio',
+      `${est?.cantidad_participantes ?? p.cantidad_participantes ?? 0} integrante(s)`,
+      `${est?.puntaje_total ?? 0} pts`,
+    ].join(' · ');
+  };
+
   /** Patrullas con las que se puede fusionar (mismo grupo de origen). */
   const compatibles = (p: PatrullaActividad | null) =>
-    p ? patrullas.filter((x) => x.id !== p.id && (x.grupo_scout_id ?? null) === (p.grupo_scout_id ?? null)) : [];
+    p ? patrullas.filter((x) => x.id !== p.id && grupoIdDe(x) === grupoIdDe(p)) : [];
 
   const openFusionDialog = (patrulla: PatrullaActividad) => {
     setFusionOrigen(patrulla);
@@ -567,16 +580,12 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
             </DialogDescription>
           </DialogHeader>
 
-          {fusionOrigen && (() => {
-            const est = estadisticas.get(fusionOrigen.id);
-            return (
-              <p className="text-sm rounded-md bg-muted/50 p-3">
-                <span className="font-medium">{fusionOrigen.icono} {fusionOrigen.nombre}</span>
-                {' · '}{est?.cantidad_participantes ?? fusionOrigen.cantidad_participantes ?? 0} integrante(s)
-                {' · '}{est?.puntaje_total ?? 0} pts
-              </p>
-            );
-          })()}
+          {fusionOrigen && (
+            <p className="text-sm rounded-md bg-muted/50 p-3">
+              <span className="font-medium">{fusionOrigen.icono} {fusionOrigen.nombre}</span>
+              <span className="block text-muted-foreground">{describirPatrulla(fusionOrigen)}</span>
+            </p>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="fusion-destino">Pasar todo a</Label>
@@ -588,11 +597,13 @@ const PatrullasTab: React.FC<PatrullasTabProps> = ({
                 {compatibles(fusionOrigen).map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.icono} {p.nombre}
+                    <span className="ml-2 text-xs text-muted-foreground">{describirPatrulla(p)}</span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
+              Solo se listan patrullas del mismo grupo ({fusionOrigen ? grupoNombreDe(fusionOrigen) ?? 'grupo propio' : ''}).
               Si las dos tienen puntaje en el mismo juego, se te pedirá corregirlo antes en Puntajes.
             </p>
           </div>
