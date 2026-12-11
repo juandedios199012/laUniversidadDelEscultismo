@@ -9,6 +9,7 @@
  */
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Loader2, Plus, type LucideIcon } from 'lucide-react';
+import { normalizarBusqueda as normalizar } from '@/utils/textoBusqueda';
 
 export interface ComboboxBuscarCrearProps<T> {
   items: T[];
@@ -29,8 +30,6 @@ export interface ComboboxBuscarCrearProps<T> {
   id?: string;
 }
 
-/** Minúsculas y sin tildes, para buscar sin importar cómo se escribió. */
-const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export function ComboboxBuscarCrear<T>({
   items,

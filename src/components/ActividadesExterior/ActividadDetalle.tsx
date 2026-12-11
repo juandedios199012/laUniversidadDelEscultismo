@@ -21,7 +21,6 @@ import {
   Edit,
   CheckCircle,
   AlertCircle,
-  User,
   ChevronDown,
   ChevronUp,
   Trash2,
@@ -63,7 +62,7 @@ import NuevoProgramaDialog from './dialogs/NuevoProgramaDialog';
 import InscribirParticipantesDialog from './dialogs/InscribirParticipantesDialog';
 import NuevoMenuDialog from './dialogs/NuevoMenuDialog';
 import RegistrarPuntajeDialog from './dialogs/RegistrarPuntajeDialog';
-import AgregarStaffDialog from './dialogs/AgregarStaffDialog';
+import { StaffCard } from './components/StaffCard';
 import SubirDocumentoDialog from './dialogs/SubirDocumentoDialog';
 import RegistrarPagoDialog from './dialogs/RegistrarPagoDialog';
 import PagosScoutDialog, { type ScoutPago } from './dialogs/PagosScoutDialog';
@@ -150,7 +149,6 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
   const [showMenuDialog, setShowMenuDialog] = useState(false);
   const [, setMenuEditar] = useState<any>(null);
   const [bloqueParaPuntaje, setBloqueParaPuntaje] = useState<{ id: string; nombre: string } | null>(null);
-  const [showStaffDialog, setShowStaffDialog] = useState(false);
   const [showDocumentoDialog, setShowDocumentoDialog] = useState(false);
   const [showPagoDialog, setShowPagoDialog] = useState(false);
   const [participantePago, setParticipantePago] = useState<any>(null);
@@ -681,74 +679,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
             </Card>
 
             {/* Staff */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-lg">Staff</CardTitle>
-                <Button size="sm" variant="outline" onClick={() => setShowStaffDialog(true)}>
-                  <Plus className="h-4 w-4 mr-1" />
-                  Agregar
-                </Button>
-              </CardHeader>
-              <CardContent>
-                {actividad.staff.length === 0 ? (
-                  <div className="text-center py-6">
-                    <User className="h-12 w-12 mx-auto mb-3 text-muted-foreground/50" />
-                    <p className="text-muted-foreground mb-3">No hay staff asignado</p>
-                    <Button size="sm" variant="outline" onClick={() => setShowStaffDialog(true)}>
-                      <Plus className="h-4 w-4 mr-1" />
-                      Agregar Staff
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {actividad.staff.map(s => (
-                      <div key={s.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-                            <User className="h-5 w-5 text-primary" />
-                          </div>
-                          <div>
-                            <p className="font-medium">
-                              {s.nombre}
-                              {s.grupo_scout_nombre && (
-                                <Badge variant="outline" className="ml-2 text-xs align-middle">Externo</Badge>
-                              )}
-                            </p>
-                            <p className="text-sm text-muted-foreground">
-                              {s.rol}
-                              {s.grupo_scout_nombre && ` · ${s.grupo_scout_nombre}`}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {s.confirmado && (
-                            <CheckCircle className="h-5 w-5 text-green-500" />
-                          )}
-                          <Button 
-                            size="icon" 
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive hover:text-destructive"
-                            onClick={async () => {
-                              if (confirm(`¿Eliminar a ${s.nombre} del staff?`)) {
-                                try {
-                                  await ActividadesExteriorService.eliminarStaff(s.id);
-                                  toast.success('Staff eliminado');
-                                  cargarActividad();
-                                } catch (error: any) {
-                                  toast.error(error.message || 'Error al eliminar');
-                                }
-                              }
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <StaffCard actividadId={actividadId} staff={actividad.staff} onCambio={cargarActividad} />
 
             {/* Documentos */}
             <Card>
@@ -1600,13 +1531,6 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           puntosPorPuesto={configSubcampos.puntosPorPuesto}
         />
       )}
-
-      <AgregarStaffDialog
-        open={showStaffDialog}
-        onOpenChange={setShowStaffDialog}
-        actividadId={actividadId}
-        onSuccess={cargarActividad}
-      />
 
       <SubirDocumentoDialog
         open={showDocumentoDialog}

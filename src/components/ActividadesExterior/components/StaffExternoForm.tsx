@@ -27,10 +27,12 @@ interface Props {
   /** Error de un campo devuelto por el servidor. */
   errorServidor?: { campo: string; mensaje: string } | null;
   onVolver: () => void;
+  /** Texto del botón de volver (por defecto, volver a la lista del grupo). */
+  textoVolver?: string;
   onContinuar: (datos: StaffExternoData, entrada: StaffExternoInput, etiquetaGrupoSel: string) => void;
 }
 
-export function StaffExternoForm({ valoresIniciales, errorServidor, onVolver, onContinuar }: Props) {
+export function StaffExternoForm({ valoresIniciales, errorServidor, onVolver, textoVolver = '← Volver a la lista', onContinuar }: Props) {
   const [grupos, setGrupos] = useState<GrupoScoutOpcion[]>([]);
   const [cargandoGrupos, setCargandoGrupos] = useState(true);
 
@@ -132,7 +134,7 @@ export function StaffExternoForm({ valoresIniciales, errorServidor, onVolver, on
       </p>
       <div className="flex justify-between pt-1">
         <Button type="button" variant="ghost" onClick={onVolver}>
-          ← Volver a la lista
+          {textoVolver}
         </Button>
         <Button type="submit">Continuar</Button>
       </div>

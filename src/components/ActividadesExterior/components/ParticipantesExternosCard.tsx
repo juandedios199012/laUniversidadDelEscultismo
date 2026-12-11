@@ -69,6 +69,7 @@ const ESTILO_ESTADO_PAGO = {
   SIN_MONTO: { texto: 'Sin monto', clase: 'border-gray-200 text-gray-400' },
 } as const;
 import type { ParticipantesExternosState } from '../hooks/useParticipantesExternos';
+import { normalizarBusqueda as normalizar } from '@/utils/textoBusqueda';
 
 interface Props {
   actividadId: string;
@@ -79,8 +80,6 @@ interface Props {
 const TODOS = '__todos__';
 const SIN_INTEGRANTES: ParticipanteExterno[] = [];
 
-/** Minúsculas y sin tildes, para buscar sin importar cómo se escribió. */
-const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const grupoDePatrulla = (p: PatrullaExterna) =>
   etiquetaGrupo({ region: p.grupo_region, numeral: p.grupo_numeral, nombre: p.grupo_nombre });

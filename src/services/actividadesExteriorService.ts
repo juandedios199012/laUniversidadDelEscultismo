@@ -835,6 +835,29 @@ export interface NuevoStaff {
   confirmado?: boolean;
 }
 
+/** Datos personales editables de un staff externo. */
+export interface DatosStaffExterno {
+  nombres: string;
+  apellidos: string;
+  celular: string;
+  numero_documento?: string;
+  correo?: string;
+  grupo_scout_id: string;
+}
+
+/** Registro de staff tal como lo precarga el editor (api_obtener_staff). */
+export interface StaffEditable extends Required<DatosStaffExterno> {
+  id: string;
+  persona_id: string;
+  es_externo: boolean;
+  rol: string;
+  responsabilidades: string;
+  confirmado: boolean;
+}
+
+/** Cambios a un staff; los datos personales solo aplican si es externo. */
+export type ActualizarStaff = Partial<Omit<NuevoStaff, 'persona_id'> & DatosStaffExterno>;
+
 export interface NuevoDocumentoActividad {
   tipo: string;
   nombre: string;
@@ -1659,19 +1682,33 @@ export class ActividadesExteriorService {
   }
 
   /**
-   * Actualiza staff existente
+   * Datos de un registro de staff para precargar el editor (migración 207).
+   */
+  static async obtenerStaff(staffId: string): Promise<StaffEditable> {
+    const { data, error } = await supabase.rpc('api_obtener_staff', { p_staff_id: staffId });
+    if (error) throw new Error('No se pudo cargar el staff');
+    if (!data?.success) throw new Error(data?.error || 'No se pudo cargar el staff');
+    return data.data as StaffEditable;
+  }
+
+  /**
+   * Actualiza staff existente: rol, responsabilidades, confirmado y, si es
+   * externo, sus datos personales y Grupo Scout (migración 207).
+   * Si un dato es inválido, el error trae `campo` para mostrarlo junto a él.
    */
   static async actualizarStaff(
     staffId: string,
-    datos: Partial<NuevoStaff>
+    datos: ActualizarStaff
   ): Promise<void> {
     const { data, error } = await supabase.rpc('api_actualizar_staff', {
       p_staff_id: staffId,
       p_datos: datos,
     });
 
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || 'Error al actualizar staff');
+    if (error) throw new Error('No se pudo actualizar el staff');
+    if (!data?.success) {
+      throw Object.assign(new Error(data?.error || 'No se pudo actualizar el staff'), { campo: data?.campo as string | undefined });
+    }
   }
 
   /**
