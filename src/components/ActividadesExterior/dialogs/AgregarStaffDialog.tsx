@@ -275,7 +275,7 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
                 ? 'Corrige los datos personales del staff externo'
                 : `Actualiza el rol y las responsabilidades de ${personaSeleccionada?.nombre ?? ''}`
               : step === 1
-              ? 'Busca y selecciona un dirigente para agregar al staff'
+              ? 'Busca y selecciona un dirigente, colaborador o scout para agregar al staff'
               : step === 'externo'
                 ? 'Registra a una persona de otro grupo'
                 : `Asigna rol y responsabilidades a ${personaSeleccionada?.nombre}`
@@ -328,7 +328,7 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
               ) : dirigentesDisponibles.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                   <User className="h-12 w-12 mb-2 opacity-50" />
-                  <p>No hay dirigentes disponibles</p>
+                  <p>{busqueda.trim() ? 'Nadie coincide con la búsqueda' : 'No hay personas disponibles'}</p>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -347,9 +347,11 @@ const AgregarStaffDialog: React.FC<AgregarStaffDialogProps> = ({
                           <p className="text-sm text-muted-foreground">{d.cargo}</p>
                         )}
                       </div>
-                      {d.es_dirigente && (
+                      {d.es_dirigente ? (
                         <Badge variant="secondary">Dirigente</Badge>
-                      )}
+                      ) : d.tipo === 'colaborador' ? (
+                        <Badge variant="outline">Colaborador</Badge>
+                      ) : null}
                     </button>
                   ))}
                 </div>

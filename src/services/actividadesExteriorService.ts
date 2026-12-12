@@ -897,6 +897,8 @@ export interface NuevoDocumentoAutorizacion {
 export interface DirigentDisponible {
   id: string;
   nombre: string;
+  /** Migración 209: dirigente, colaborador (menú Colaboradores) o scout. */
+  tipo?: 'dirigente' | 'colaborador' | 'scout';
   es_dirigente: boolean;
   cargo?: string;
   ya_asignado: boolean;
