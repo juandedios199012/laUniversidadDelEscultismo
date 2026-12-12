@@ -75,6 +75,8 @@ interface Props {
   actividadId: string;
   /** Datos compartidos con el encabezado de la actividad (una sola carga). */
   externos: ParticipantesExternosState;
+  /** Tras registrar/anular un pago: recarga la caja (Ingresos/Saldo de la cabecera). */
+  onDineroCambio?: () => void;
 }
 
 const TODOS = '__todos__';
@@ -239,12 +241,17 @@ function TablaIntegrantes({ integrantes, ...resto }: TablaProps) {
 // ---------------------------------------------------------------------------
 // Tarjeta principal
 // ---------------------------------------------------------------------------
-const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) => {
+const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos, onDineroCambio }) => {
   const { tienePermisoAireLibre } = usePermissions();
   const puedeGestionar = tienePermisoAireLibre('inscribir_participantes');
   const puedeGestionarPagos = tienePermisoAireLibre('gestionar_pagos');
 
   const { listado, pagos, cargando, recargar: cargar } = externos;
+  // Los pagos de patrullas externas suman a la caja de la actividad
+  const cargarConCaja = async () => {
+    await cargar();
+    onDineroCambio?.();
+  };
   const pagoPorPatrulla = useMemo(
     () => new Map((pagos?.patrullas ?? []).map((r) => [r.patrulla_id, r])),
     [pagos],
@@ -686,7 +693,7 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) =
         costoPorParticipante={pagos?.costo_por_participante ?? 0}
         puedeGestionar={puedeGestionarPagos}
         onRegistrarPago={() => setRegistrarPagoDe(pagosDe ? pagoPorPatrulla.get(pagosDe) ?? null : null)}
-        onCambio={cargar}
+        onCambio={cargarConCaja}
       />
       {/* Mismo diálogo de pago que los scouts, adaptado a la patrulla (DRY) */}
       <RegistrarPagoDialog
@@ -705,7 +712,7 @@ const ParticipantesExternosCard: React.FC<Props> = ({ actividadId, externos }) =
         }
         registrar={(id, pago) => ParticipantesExternosService.registrarPagoPatrulla(id, pago)}
         carpetaVoucher="vouchers-pago/patrullas"
-        onSuccess={cargar}
+        onSuccess={cargarConCaja}
       />
 
       {/* Eliminar participante */}

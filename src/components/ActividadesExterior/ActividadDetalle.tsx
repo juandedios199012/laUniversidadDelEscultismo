@@ -1232,7 +1232,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           </Card>
             </TabsContent>
             <TabsContent value="externos">
-              <ParticipantesExternosCard actividadId={actividad.id} externos={externos} />
+              <ParticipantesExternosCard actividadId={actividad.id} externos={externos} onDineroCambio={finanzas.recargar} />
             </TabsContent>
           </Tabs>
         </TabsContent>
