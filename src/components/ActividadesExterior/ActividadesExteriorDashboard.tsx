@@ -286,7 +286,10 @@ const ActividadesExteriorDashboard: React.FC = () => {
     return (
       <ActividadDetalle 
         actividadId={actividadSeleccionada}
-        onBack={() => setActividadSeleccionada(null)}
+        onBack={() => {
+          setActividadSeleccionada(null);
+          cargarActividades(); // KPIs y tarjetas reflejan lo guardado en el detalle
+        }}
         onRefresh={cargarActividades}
       />
     );

@@ -320,6 +320,9 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
     cargarActividad();
   }, [actividadId]);
 
+  // La primera carga la hacen los propios hooks; las siguientes se encadenan aquí
+  const actividadCargada = useRef(false);
+
   const cargarActividad = async () => {
     try {
       setLoading(true);
@@ -328,6 +331,13 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
       
       // La caja depende de pagos, compras e ítems: se recarga con la actividad
       finanzas.recargar();
+      // Fusionar/eliminar patrullas o cambiar juegos también altera los externos
+      // y la configuración de sub campos (estado propio, fuera de `actividad`)
+      if (actividadCargada.current) {
+        externos.recargar();
+        configSubcampos.recargar();
+      }
+      actividadCargada.current = true;
 
       // Expandir primer programa por defecto
       if (data.programas.length > 0) {
@@ -340,6 +350,29 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
     }
   };
 
+
+  /**
+   * Recarga la actividad SIN el spinner de página completa (no desmonta la
+   * pestaña abierta ni pierde su estado). La usan los cambios que se guardan
+   * fuera de `actividad` pero la afectan: p. ej. las patrullas externas forman
+   * parte de `patrullas_actividad` (KPI "Patrullas Total", sub campos, ranking).
+   */
+  const refrescarActividad = async () => {
+    try {
+      setActividad(await ActividadesExteriorService.obtenerActividad(actividadId));
+    } catch (error) {
+      console.error('Error refrescando actividad:', error);
+    }
+  };
+
+  // Externos para su pestaña: al guardar, recargar también la actividad
+  const externosConActividad = {
+    ...externos,
+    recargar: async () => {
+      await externos.recargar();
+      await refrescarActividad();
+    },
+  };
 
   const togglePrograma = (id: string) => {
     setProgramasExpandidos(prev => {
@@ -952,6 +985,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                                               bloqueId={bloque.id}
                                               bloqueNombre={bloque.nombre}
                                               readonly={false}
+                                              onDineroCambio={finanzas.recargar}
                                             />
                                           )}
                                         </div>
@@ -1232,7 +1266,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           </Card>
             </TabsContent>
             <TabsContent value="externos">
-              <ParticipantesExternosCard actividadId={actividad.id} externos={externos} onDineroCambio={finanzas.recargar} />
+              <ParticipantesExternosCard actividadId={actividad.id} externos={externosConActividad} onDineroCambio={finanzas.recargar} />
             </TabsContent>
           </Tabs>
         </TabsContent>
@@ -1387,6 +1421,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
                                         menuNombre={item.nombre_plato}
                                         actividadId={actividad.id}
                                         readonly={false}
+                                        onDineroCambio={finanzas.recargar}
                                       />
                                     </CardContent>
                                   </CollapsibleContent>
@@ -1408,6 +1443,7 @@ const ActividadDetalle: React.FC<ActividadDetalleProps> = ({
           <LogisticaTab 
             actividadId={actividadId}
             readonly={false}
+            onDineroCambio={finanzas.recargar}
           />
         </TabsContent>
 

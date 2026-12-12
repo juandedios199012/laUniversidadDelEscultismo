@@ -94,6 +94,8 @@ interface IngredientesMenuProps {
   actividadId: string;
   readonly?: boolean;
   onTotalChange?: (total: number, totalReal?: number) => void;
+  /** Tras guardar: compras, donaciones y estados de compra mueven la caja. */
+  onDineroCambio?: () => void;
 }
 
 const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
@@ -102,6 +104,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
   actividadId,
   readonly = false,
   onTotalChange,
+  onDineroCambio,
 }) => {
   const [ingredientes, setIngredientes] = useState<IngredienteMenu[]>([]);
   const [loading, setLoading] = useState(true);
@@ -150,6 +153,12 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
     }
   }, [menuId, onTotalChange]);
 
+  // Recarga la lista y avisa al padre (KPIs de caja de la actividad)
+  const recargarTrasCambio = () => {
+    cargarIngredientes();
+    onDineroCambio?.();
+  };
+
   useEffect(() => {
     cargarIngredientes();
   }, [cargarIngredientes]);
@@ -171,7 +180,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
       toast.success('Ingrediente agregado');
       form.reset();
       setShowAddDialog(false);
-      cargarIngredientes();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al agregar');
     } finally {
@@ -199,7 +208,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
       toast.success('Ingrediente actualizado');
       setEditingId(null);
       setEditingData({});
-      cargarIngredientes();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al actualizar');
     } finally {
@@ -233,7 +242,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
         estado_compra: nuevoEstado as any,
       });
       toast.success('Estado actualizado');
-      cargarIngredientes();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al actualizar');
     }
@@ -241,7 +250,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
   
   // Callback cuando se registra una compra exitosamente
   const handleCompraSuccess = () => {
-    cargarIngredientes();
+    recargarTrasCambio();
     setIngredienteParaCompra(null);
   };
 
@@ -251,7 +260,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
     try {
       await ActividadesExteriorService.eliminarIngredienteMenu(ingredienteId);
       toast.success('Ingrediente eliminado');
-      cargarIngredientes();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al eliminar');
     }
@@ -757,7 +766,7 @@ const IngredientesMenu: React.FC<IngredientesMenuProps> = ({
         actividadId={actividadId}
         ingrediente={ingredienteDonado}
         onOpenChange={(open) => { if (!open) setIngredienteDonado(null); }}
-        onSuccess={() => { setIngredienteDonado(null); cargarIngredientes(); }}
+        onSuccess={() => { setIngredienteDonado(null); recargarTrasCambio(); }}
       />
 
       <RegistrarCompraItemDialog

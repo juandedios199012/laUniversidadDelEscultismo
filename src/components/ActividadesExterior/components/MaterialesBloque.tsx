@@ -89,6 +89,8 @@ interface MaterialesBloqueProps {
   bloqueNombre: string;
   readonly?: boolean;
   onTotalChange?: (total: number) => void;
+  /** Tras guardar: compras, donaciones y estados de compra mueven la caja. */
+  onDineroCambio?: () => void;
 }
 
 const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
@@ -96,6 +98,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
   bloqueNombre,
   readonly = false,
   onTotalChange,
+  onDineroCambio,
 }) => {
   const [materiales, setMateriales] = useState<MaterialBloque[]>([]);
   const [loading, setLoading] = useState(true);
@@ -159,6 +162,12 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
     }
   }, [bloqueId, onTotalChange]);
 
+  // Recarga la lista y avisa al padre (KPIs de caja de la actividad)
+  const recargarTrasCambio = () => {
+    cargarMateriales();
+    onDineroCambio?.();
+  };
+
   useEffect(() => {
     cargarMateriales();
   }, [cargarMateriales]);
@@ -183,7 +192,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
       toast.success('Material agregado');
       form.reset();
       setShowAddDialog(false);
-      cargarMateriales();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al agregar');
     } finally {
@@ -221,7 +230,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
       toast.success('Material actualizado');
       setEditingId(null);
       setEditingData({});
-      cargarMateriales();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al actualizar');
     } finally {
@@ -245,7 +254,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
         estado: nuevoEstado as EstadoMaterial,
       });
       toast.success('Estado actualizado');
-      cargarMateriales();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al actualizar');
     }
@@ -257,7 +266,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
     try {
       await ActividadesExteriorService.eliminarMaterialBloque(materialId);
       toast.success('Material eliminado');
-      cargarMateriales();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al eliminar');
     }
@@ -729,7 +738,7 @@ const MaterialesBloque: React.FC<MaterialesBloqueProps> = ({
         actividadId={materialParaCompra?.actividad_id ?? ''}
         onSuccess={() => {
           setMaterialParaCompra(null);
-          cargarMateriales();
+          recargarTrasCambio();
         }}
       />
     </div>

@@ -102,12 +102,15 @@ interface LogisticaTabProps {
   actividadId: string;
   readonly?: boolean;
   onTotalChange?: (total: number) => void;
+  /** Tras guardar: compras, donaciones y estados de compra mueven la caja. */
+  onDineroCambio?: () => void;
 }
 
 const LogisticaTab: React.FC<LogisticaTabProps> = ({
   actividadId,
   readonly = false,
   onTotalChange,
+  onDineroCambio,
 }) => {
   const [items, setItems] = useState<ItemLogistica[]>([]);
   const [loading, setLoading] = useState(true);
@@ -178,6 +181,12 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
     }
   }, [actividadId, onTotalChange]);
 
+  // Recarga la lista y avisa al padre (KPIs de caja de la actividad)
+  const recargarTrasCambio = () => {
+    cargarItems();
+    onDineroCambio?.();
+  };
+
   useEffect(() => {
     cargarItems();
   }, [cargarItems]);
@@ -240,7 +249,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
       form.reset();
       setItemEditar(null);
       setShowAddDialog(false);
-      cargarItems();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al guardar');
     } finally {
@@ -255,7 +264,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
         estado: nuevoEstado as any,
       });
       toast.success('Estado actualizado');
-      cargarItems();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al actualizar');
     }
@@ -267,7 +276,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
     try {
       await ActividadesExteriorService.eliminarLogistica(itemId);
       toast.success('Item eliminado');
-      cargarItems();
+      recargarTrasCambio();
     } catch (error: any) {
       toast.error(error.message || 'Error al eliminar');
     }
@@ -950,7 +959,7 @@ const LogisticaTab: React.FC<LogisticaTabProps> = ({
         actividadId={actividadId}
         onSuccess={() => {
           setItemParaCompra(null);
-          cargarItems();
+          recargarTrasCambio();
         }}
       />
     </Card>
